@@ -1,0 +1,16 @@
+.eco { font-size: clamp(1.45rem, 3.25vw, 3.05rem); line-height: 1.24; font-weight: 520; font-stretch: 104%; letter-spacing: -0.018em; color: var(--ash); max-width: 30em; }
+.eco b { color: var(--bone); font-weight: 660; font-stretch: 100%; white-space: nowrap; }
+.eco-sec { padding-top: clamp(64px, 9vw, 140px); display: grid; gap: clamp(22px, 3vw, 40px); }
+.eco-venue { grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: clamp(28px, 6vw, 110px); align-items: start; }
+.checks li { display: grid; grid-template-columns: 84px minmax(0, 1fr); gap: 14px; padding: 13px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.chart svg { width: 100%; height: auto; overflow: visible; }
+.ax { fill: var(--ash); font: 400 13px var(--sans); }
+.lg { display: inline-flex; gap: 8px; align-items: center; color: var(--ash); }
+.lg i { width: 12px; height: 12px; border-radius: 2px; }
+.chart-tip { min-height: 1.6em; padding-top: 8px; }
+@media (max-width: 900px) { .eco-venue { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .ax { font-size: 26px; } }
+
+/* Room kept while figures load, so nothing below jumps. */
+.eco-main { min-height: 110svh; }
+.eco-tx { min-height: min(90svh, 640px); }

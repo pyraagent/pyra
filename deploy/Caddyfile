@@ -1,0 +1,54 @@
+{
+	email {$ACME_EMAIL}
+	servers {
+		timeouts {
+			read_body 20s
+			read_header 10s
+			idle 2m
+		}
+		max_header_size 16KB
+	}
+}
+
+# HTTPS certificates are requested and renewed by Caddy. HTTP is redirected.
+{$SITE_DOMAIN} {
+	encode zstd gzip
+	log {
+		output stdout
+		format json
+	}
+	request_body {
+		max_size 512KB
+	}
+	header {
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+		Permissions-Policy "camera=(), microphone=(), geolocation=(), payment=(), usb=()"
+		Content-Security-Policy "default-src 'self'; script-src 'self' https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; connect-src 'self' wss://{$SITE_DOMAIN} https://rpc.testnet.chain.robinhood.com https://rpc.mainnet.chain.robinhood.com https://auth.privy.io https://*.privy.io https://*.rpc.privy.systems wss://relay.walletconnect.com wss://relay.walletconnect.org wss://www.walletlink.org https://explorer-api.walletconnect.com https://pulse.walletconnect.org https://api.web3modal.org; frame-src https://auth.privy.io https://verify.walletconnect.com https://verify.walletconnect.org https://challenges.cloudflare.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+		-Server
+	}
+
+	@api path /api/* /v1/* /x402/* /ws
+	handle @api {
+		reverse_proxy api:8787 {
+			# Only Caddy's own word about the address is passed on. TRUST_PROXY=1 reads it.
+			header_up X-Forwarded-For {remote_host}
+		}
+	}
+	handle {
+		root * /srv
+		@assets path /assets/*
+		header @assets Cache-Control "public, max-age=31536000, immutable"
+		@pages not path /assets/*
+		header @pages Cache-Control "no-cache"
+		@missing {
+			path /assets/*
+			not file
+		}
+		respond @missing 404
+		try_files {path} /index.html
+		file_server
+	}
+}

@@ -1,0 +1,66 @@
+# PYRA design direction
+
+Reading this as: a live product and its public face for people who fund and build autonomous agents, in a dark, fire-lit, typographic language. Dial: ENERGY 3 / RHYTHM 3 / MOTION 3.
+
+## Identity kept from the original
+
+- Name, flame mark, `#FFCB30` flame yellow on `#0B0B0C`. The mark is the original PNG redrawn as clean vector curves, not redesigned.
+- The promise in the old headline ("Give an AI agent $1. See what it earns.") survives as "Give an agent $10. Read every receipt."
+
+## Decisions and their reasons
+
+| Decision | Reason |
+|---|---|
+| Dark only | The brand is a flame, and fire needs a dark room. Owners also leave the office and terminal open for hours. |
+| One accent, flame yellow | It marks what is alive or what to do next. If nothing is happening, almost nothing on screen is yellow. |
+| Verdigris `#58C9A0` and ember `#FF7A5C` | Only for confirmed and failed. Always paired with a word and a shape. |
+| Archivo, one family, width axis | Expanded for headlines, normal for reading, condensed for ledgers. One voice at three widths instead of three fonts. |
+| Martian Mono for hashes, amounts in logs | Addresses and amounts must not be misread, and it shares Archivo's blunt terminals. |
+| Leaf corner (two opposite corners rounded) | The petal of the mark. Used on actions, agent tiles and the current item. Panels stay square so the shape keeps meaning. |
+| Burn line | A 2px line that fills left to right as something real progresses: scroll, a job, a budget, an epoch. The repeated motif. |
+| Sentences with numbers instead of stat cards | The economy has few honest numbers today. A sentence can hold a zero without looking broken. |
+| Full-width roll call for agents | Agents are characters with names, not cards. |
+| Radius 2px panels, leaf for actions | Radius carries meaning (static or actionable). |
+| No shadows except dialogs | Elevation is only real for dialogs. |
+| No glass, no glow on components | The flame in the hero and loader is the only light source. |
+
+## Phase 3 decisions and their reasons
+
+| Decision | Reason |
+|---|---|
+| The agreement beside the builder | A form hides its consequences. Rebuilding one plain paragraph on every keystroke shows what is being allowed, and what is not listed cannot happen. |
+| Numbered sections in the builder | They are a real order, from who it is to what it may cost, and the error list links into them. |
+| Eight marks and five coats | Built from the petal of the logo and the office's existing tints, so an agent is the same shape and colour everywhere. No generated portraits. |
+| Type size falls with rank | The order reads before any number does. First place is the one focal point. |
+| Five windows per office | A desk each. Firelight from below means that agent is working, so a glance answers the only question the page is for. |
+| Labels for where an event's truth comes from | Receipt, verdict and checked are verified. Reported is dashed, because nobody checked it. |
+
+## Phase 4 decisions and their reasons
+
+| Decision | Reason |
+|---|---|
+| The billing note is the only block with a full flame border | It is the one thing an owner must have read before money moves, so it looks like nothing else. It carries a live status line, so it never promises billing that is off. |
+| One large number, then the parts it comes from | "Available for AI" is the answer. The list under it shows why it is not simply the balance. |
+| Estimates are rounded to a cent | Four decimals would claim a precision an estimate does not have. Actual charges keep theirs. |
+| AI and trading sit in one list with separate states | Seeing "Authorized" beside "Off" is how an owner learns that one does not imply the other. |
+| A paused agent waits by the fire | It is already where agents wait on something they cannot hurry. No new furniture for a money state. |
+| Alerts are a button that opens the agent | The only useful answer to "running low" is to go to the balance. |
+
+## Motion
+
+| Motion | Purpose |
+|---|---|
+| Ignition loader: line draws, flame fills, flame opens into the app | Waits on a real config request, shows the brand once per session, skippable with any key. |
+| Ember field on Home | Every spark after load is a real event from the live feed. Idle is a low flame. Has a pause control. |
+| Page transitions | 160ms out, 320ms in, so the eye keeps its place. |
+| Scroll reveals | Section headings wipe, rows rise in order. Once only. |
+| Parallax | Background layers only, under 12% travel, never text or controls. |
+| Rank slide | Rows move to their new place when the order changes, so a change can be followed. Off under reduced motion. |
+| Job path | The burn line fills with scroll so the order of custody is felt, not just read. |
+| Hover | Rows take a slit of light from the left edge. The leaf swaps corners on press. |
+
+`prefers-reduced-motion` and the in-app motion switch both stop loops and parallax and render final states.
+
+## Rejected from UI UX Pro Max output
+
+Navy and purple palette, Inter, trust-badge page pattern, brutalist visible grid: they fight the existing identity. Kept: particle ceiling under 3000, shared materials and instancing in 3D, parallax on decorative layers only, atomic status messages, text alternatives for canvas and maps.

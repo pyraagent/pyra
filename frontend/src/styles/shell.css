@@ -1,0 +1,75 @@
+.bar { position: sticky; top: 0; z-index: 40; background: var(--coal); transition: transform 0.4s var(--out); view-transition-name: bar; }
+.bar[data-away]:not(:focus-within) { transform: translateY(-101%); }
+.bar-in { display: flex; align-items: center; gap: clamp(14px, 2vw, 36px); height: var(--nav-h); }
+.bar-burn { background: var(--line); }
+.bar-burn > i { transform: scaleX(var(--v, 0)); transition: none; }
+.brand { display: flex; align-items: center; gap: 11px; text-decoration: none; color: var(--flame); min-height: 44px; }
+.brand span { font-weight: 720; font-stretch: 125%; font-size: 1.18rem; letter-spacing: 0.01em; color: var(--bone); }
+.brand .logo { display: block; transition: transform 0.55s var(--out); transform-origin: 19% 76%; }
+.brand:hover .logo { transform: translateY(-2px) scale(1.06); }
+.brand:active .logo { transform: scale(0.96); transition-duration: 0.15s; }
+.bar-nav { display: flex; gap: clamp(4px, 1.1vw, 20px); margin-right: auto; }
+.bar-nav a { position: relative; display: inline-flex; align-items: center; min-height: 44px; padding-inline: 4px; text-decoration: none; font-size: 0.95rem; font-weight: 500; color: var(--ash); transition: color 0.2s; }
+.bar-nav a:hover { color: var(--bone); }
+.bar-nav a::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 6px; height: 2px; background: var(--flame); transform: scaleX(0); transform-origin: left; transition: transform 0.35s var(--out); }
+.bar-nav a.active { color: var(--bone); font-weight: 640; }
+.bar-nav a.active::after { transform: scaleX(0); }
+.bar-nav { position: relative; }
+.bar-nav::after { content: ""; position: absolute; left: 0; bottom: 6px; height: 2px; width: var(--iw, 0px); transform: translateX(var(--ix, 0px)); background: var(--flame); opacity: var(--io, 0); transition: transform 0.6s var(--out), width 0.6s var(--out), opacity 0.3s; }
+.bar { transition: transform 0.4s var(--out), background-color 0.5s; }
+.bar[data-home][data-top] { background: transparent; }
+.bar[data-home][data-top] .bar-burn { opacity: 0; }
+.bar[data-nav] .bar-burn > i { animation: nav-burn 0.9s var(--out); }
+@keyframes nav-burn { from { transform: scaleX(0); } 60% { transform: scaleX(1); } to { transform: scaleX(var(--v, 0)); } }
+.bar-end { display: flex; align-items: center; gap: 12px; }
+.bar-menu { display: none; }
+
+/* Official accounts. Quiet until pointed at, then the brand yellow. */
+.socials { display: flex; align-items: center; gap: 2px; }
+.socials a { width: 44px; height: 44px; display: grid; place-items: center; color: var(--ash); border-radius: var(--leaf); transition: color 0.2s, background-color 0.2s, border-radius 0.35s var(--out); }
+.socials a:hover { color: var(--flame); background: var(--soot); border-radius: var(--leaf-press); }
+.socials a:active svg { transform: scale(0.9); }
+.socials svg { transition: transform 0.2s var(--out); }
+.bar-social { margin-right: 2px; }
+.menu-foot { align-items: center; gap: 16px; }
+.foot-social { margin-left: -12px; }
+.bar-office.active { border-radius: var(--leaf-press); }
+@media (max-width: 1360px) { .bar-nav, .bar-live { display: none; } .bar-end { margin-left: auto; } .bar-menu { display: inline-flex; } }
+@media (max-width: 760px) { .bar-office, .bar-menu, .bar-social { display: none; } }
+
+.menu-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 28px; }
+.menu-list a { min-height: 54px; display: flex; align-items: center; font-size: 1.35rem; font-weight: 580; font-stretch: 112%; text-decoration: none; border-bottom: 1px solid var(--line); }
+.menu-list a:hover, .menu-list a.active { color: var(--flame); }
+
+.tabbar { display: none; }
+@media (max-width: 760px) {
+  .tabbar { position: fixed; z-index: 45; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(5, 1fr); background: var(--coal); border-top: 1px solid var(--line-strong); padding-bottom: env(safe-area-inset-bottom); height: var(--bottom-h); }
+  .tabbar > * { display: grid; place-items: center; min-height: 63px; text-decoration: none; font-size: 0.86rem; font-weight: 540; color: var(--ash); }
+  .tabbar span { padding: 7px 10px; border-radius: var(--leaf); transition: background-color 0.2s; }
+  .tabbar .active { color: #14110a; font-weight: 680; }
+  .tabbar .active span { background: var(--flame); }
+  .tabbar > *:active span { background: var(--soot); color: var(--bone); }
+}
+
+.outage { background: var(--ember); color: #1a0a05; font-weight: 560; }
+.outage .between { padding-block: 8px; align-items: center; }
+.outage .link { text-decoration-color: currentColor; }
+main:focus { outline: none; }
+main { min-height: calc(100svh - var(--nav-h)); }
+
+.foot { border-top: 1px solid var(--line); margin-top: clamp(80px, 12vw, 180px); overflow: hidden; }
+.foot-in { display: grid; grid-template-columns: auto 1fr auto; gap: clamp(24px, 5vw, 80px); align-items: end; padding-block: clamp(44px, 6vw, 84px); position: relative; }
+.foot-mark { filter: grayscale(1) brightness(0.3); margin-bottom: -26px; transition: filter 0.8s var(--out); }
+.foot-in:hover .foot-mark { filter: grayscale(0.4) brightness(0.55); }
+.foot-line { font-size: clamp(1.25rem, 2.3vw, 2rem); font-weight: 600; font-stretch: 114%; line-height: 1.15; letter-spacing: -0.015em; max-width: 25ch; }
+.foot-nav { display: flex; flex-wrap: wrap; gap: 2px 26px; }
+.foot-nav a { min-height: 44px; display: inline-flex; align-items: center; font-size: 0.93rem; }
+@media (max-width: 860px) { .foot-in { grid-template-columns: 1fr; align-items: start; } .foot-mark { margin: 0; width: 64px; height: 64px; } }
+
+.sigil { display: inline-grid; place-items: center; flex: none; border-radius: var(--leaf); background: var(--soot); color: var(--ash); transition: background-color 0.5s, color 0.5s; }
+.sigil.lit { background: var(--flame); color: #14110a; }
+
+.page { padding-top: clamp(34px, 5.5vw, 86px); }
+.page-head { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px clamp(24px, 6vw, 110px); align-items: end; padding-bottom: clamp(30px, 4.5vw, 68px); }
+.page-head h1 { font-size: clamp(2.3rem, 6vw, 5.2rem); }
+@media (max-width: 860px) { .page-head { grid-template-columns: 1fr; } }

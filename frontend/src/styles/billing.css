@@ -1,0 +1,31 @@
+.bnote { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px clamp(16px, 2vw, 26px); padding: clamp(18px, 2.2vw, 28px); background: var(--char); border: 1px solid var(--flame); border-radius: 2px 28px 2px 28px; }
+.bnote > svg { color: var(--flame); }
+.bnote > div { display: grid; gap: 10px; min-width: 0; }
+.bnote :is(h2, h3) { font-size: 1.15rem; font-stretch: 112%; line-height: 1.25; letter-spacing: -0.008em; }
+.bnote .st, .alerts .st, .abar .st { white-space: normal; }
+.bnote p { max-width: 78ch; }
+.bnote-s { display: flex; flex-wrap: wrap; gap: 6px 22px; align-items: center; }
+.bnote-s a { display: inline-flex; align-items: center; min-height: 44px; }
+.bnote-s .st { align-items: baseline; }
+.build > .bnote { margin-bottom: clamp(26px, 4vw, 54px); }
+.side .bnote { grid-template-columns: minmax(0, 1fr); padding: 18px; border-radius: 2px 20px 2px 20px; }
+.side .bnote > svg { display: none; }
+
+.bal { display: grid; gap: 8px; padding: 18px 20px; background: var(--soot); border: 1px solid var(--line-strong); border-radius: 2px 20px 2px 20px; }
+.bal-n { font-size: clamp(2.2rem, 4vw, 3rem); line-height: 1; font-weight: 660; }
+.prm { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 18px; align-items: start; padding: 12px 0; border-top: 1px solid var(--line); }
+.prm > div { display: grid; gap: 2px; flex: 1 1 200px; }
+.ests { display: grid; border-top: 1px solid var(--line); }
+.est { display: grid; gap: 2px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.est dt { color: var(--ash); font-size: 0.93rem; }
+.est dd { display: grid; gap: 2px; }
+.est strong { font-size: 1.15rem; font-weight: 640; }
+.alerts li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 10px 0; border-bottom: 1px solid var(--line); }
+.alerts .st { align-items: baseline; }
+
+.abar { display: grid; gap: 6px; margin-top: 6px; max-width: min(100%, 520px); }
+.abar button { display: grid; gap: 2px; text-align: left; min-height: 44px; padding: 8px 14px; background: var(--coal); border: 1px solid var(--ember); border-radius: var(--leaf); transition: background-color 0.2s; }
+.abar button:hover { background: var(--soot); }
+.abar button:active { background: var(--char); }
+.rules td:first-child { min-width: 180px; }
+@media (max-width: 640px) { .bnote { grid-template-columns: minmax(0, 1fr); } .bnote > svg { width: 22px; height: 29px; } }

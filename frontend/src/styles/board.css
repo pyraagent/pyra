@@ -1,0 +1,75 @@
+@import "./agents.css";
+.epoch { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); gap: 24px clamp(28px, 5vw, 90px); align-items: end; padding: clamp(22px, 3vw, 40px) 0; border-block: 1px solid var(--line-strong); margin-bottom: 30px; }
+.epoch h2 { font-size: clamp(1.5rem, 3vw, 2.5rem); }
+.prizes { display: grid; grid-template-columns: 1.5fr 1.15fr 1fr; gap: 22px; align-items: end; }
+.prizes li { display: grid; gap: 4px; }
+.prizes strong { font-size: clamp(1.5rem, 3vw, 2.6rem); line-height: 1; font-weight: 660; }
+.prizes li:first-child strong { font-size: clamp(2.2rem, 5.2vw, 4.6rem); color: var(--flame); }
+.board { border-top: 1px solid var(--line); }
+.bd { border-bottom: 1px solid var(--line); }
+.bd-sum { display: grid; grid-template-columns: 52px auto minmax(130px, 1fr) minmax(0, 2.3fr) 110px; gap: 16px clamp(14px, 2vw, 32px); align-items: center; padding: 18px 0; list-style: none; transition: background-color 0.25s; }
+.bd-sum::-webkit-details-marker { display: none; }
+.bd-sum:hover { background: var(--char); }
+.bd-sum:active { background: var(--soot); }
+.bd-rank { font-size: 1.9rem; font-weight: 640; color: var(--ash); padding-left: 6px; }
+.board > li:first-child .bd-rank { color: var(--flame); }
+.bd-n { display: grid; font-weight: 640; font-size: 1.15rem; font-stretch: 112%; overflow-wrap: anywhere; }
+.bd-n .small { font-weight: 400; font-stretch: 100%; }
+.bd-parts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.bd-parts > span { display: grid; gap: 7px; }
+.bd-score { font-size: clamp(1.8rem, 3vw, 2.7rem); font-weight: 680; text-align: right; line-height: 1; padding-right: 6px; }
+.bd-more { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr)); gap: 28px clamp(24px, 4vw, 70px); padding: 10px 0 34px; }
+.rules { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: clamp(28px, 6vw, 110px); padding-top: clamp(80px, 10vw, 160px); align-items: start; }
+.rule-list div { padding: 17px 0; border-bottom: 1px solid var(--line); display: grid; gap: 5px; }
+.rule-list dt { font-weight: 640; }
+.rule-list dd { color: var(--ash); max-width: 64ch; }
+@media (max-width: 1040px) { .bd-sum { grid-template-columns: 34px auto 1fr auto; } .bd-parts { grid-column: 1 / -1; grid-row: 2; } .epoch, .rules { grid-template-columns: 1fr; } }
+@media (max-width: 620px) { .bd-parts { grid-template-columns: 1fr 1fr; gap: 14px 22px; } .prizes { grid-template-columns: 1fr 1fr; } .prizes li:first-child { grid-column: 1 / -1; } }
+.bd-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 8px 28px; border-bottom: 1px solid var(--line); }
+.bd-bar .tabs { border: 0; }
+.bd-bar .field { min-width: 190px; padding-bottom: 8px; }
+.bd-says { padding: 18px 0 8px; max-width: 60ch; }
+/* Type size falls with rank, so the order reads before any number does. */
+.ladder > li { border-bottom: 1px solid var(--line); background: var(--coal); }
+.rung { display: grid; grid-template-columns: minmax(44px, 0.5fr) auto minmax(0, 4fr) minmax(120px, auto); gap: 14px clamp(16px, 2.4vw, 40px); align-items: center; padding: 14px 0; list-style: none; transition: background-color 0.25s; }
+.rung::-webkit-details-marker { display: none; }
+.rung:hover { background: var(--char); }
+.rung:active { background: var(--soot); }
+.rung-r { font-size: 1.5rem; font-weight: 660; color: var(--ash); line-height: 1; }
+.rung-n { display: grid; gap: 3px; font-size: 1.25rem; font-weight: 640; font-stretch: 116%; line-height: 1.05; overflow-wrap: anywhere; min-width: 0; }
+.rung-n .small, .rung-v .small { font-weight: 400; font-stretch: 100%; letter-spacing: 0; line-height: 1.4; }
+.rung-v { display: grid; justify-items: end; text-align: right; gap: 3px; }
+.rung-v strong { font-size: 1.5rem; font-weight: 660; line-height: 1; }
+.ladder > li[data-rank="1"] .rung { padding-block: clamp(22px, 3vw, 44px); }
+.ladder > li[data-rank="1"] .rung-r { font-size: clamp(3.4rem, 9vw, 8rem); color: var(--flame); letter-spacing: -0.05em; }
+.ladder > li[data-rank="1"] .rung-n { font-size: clamp(2rem, 6vw, 5.2rem); letter-spacing: -0.035em; line-height: 0.95; }
+.ladder > li[data-rank="1"] .rung-v strong { font-size: clamp(1.9rem, 4vw, 3.6rem); }
+.ladder > li[data-rank="2"] .rung-r, .ladder > li[data-rank="2"] .rung-v strong { font-size: clamp(1.8rem, 3.6vw, 3rem); color: var(--bone); }
+.ladder > li[data-rank="2"] .rung-n { font-size: clamp(1.5rem, 3.6vw, 3rem); letter-spacing: -0.025em; }
+.ladder > li[data-rank="3"] .rung-r, .ladder > li[data-rank="3"] .rung-v strong { font-size: clamp(1.6rem, 2.8vw, 2.2rem); color: var(--bone); }
+.ladder > li[data-rank="3"] .rung-n { font-size: clamp(1.35rem, 2.8vw, 2.1rem); letter-spacing: -0.02em; }
+.bd { border-bottom: 0; }
+.bd-part { display: grid; gap: 7px; }
+.bd-foot { padding-top: 14px; }
+.yours { padding-top: 44px; }
+.wins li { align-content: start; }
+.wins { align-items: start; }
+.ep-d { margin-top: clamp(40px, 5vw, 70px); }
+@media (max-width: 620px) { .rung { grid-template-columns: auto auto minmax(0, 1fr); } .rung-v { grid-column: 1 / -1; justify-items: start; text-align: left; } .bd-bar .field { width: 100%; } }
+/* Room is held for the prize race and the ranking, so nothing below them jumps when they arrive. */
+.epoch { min-height: 250px; }
+.bd-body { min-height: 100svh; }
+@media (max-width: 1040px) { .epoch { min-height: 430px; align-content: start; } }
+/* The day closes at one moment for everybody, so the clock is the largest thing after first place. */
+.count { display: grid; gap: 6px; }
+.count-n { font-size: clamp(2.6rem, 6vw, 4.8rem); line-height: 0.95; font-weight: 640; letter-spacing: -0.03em; font-feature-settings: "tnum"; }
+.count-n i { font-style: normal; color: var(--dim); padding-inline: 0.04em; position: relative; top: -0.06em; }
+.rung-p { color: var(--bone); font-weight: 560; }
+.pay-list { padding-top: clamp(56px, 7vw, 100px); }
+.pay-w { display: grid; gap: 2px; }
+.road { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 18px 28px; }
+.road li { display: grid; gap: 5px; align-content: start; }
+.wait li { display: grid; grid-template-columns: minmax(120px, 0.5fr) minmax(0, 1fr); gap: 4px 24px; padding: 13px 0; border-bottom: 1px solid var(--line); }
+.wait a { display: inline-flex; align-items: center; min-height: 24px; justify-self: start; }
+.rec dd { text-align: left; }
+@media (max-width: 720px) { .pay-w { justify-items: end; } .wait li { grid-template-columns: 1fr; } .rec { grid-template-columns: 1fr; gap: 3px; } .rec dd { padding-bottom: 10px; } }

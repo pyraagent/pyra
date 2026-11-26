@@ -1,0 +1,54 @@
+name: ci
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  contracts:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: contracts } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - run: npm ci
+      - run: forge test --no-match-contract ForkTest
+      - run: forge test --match-contract ForkTest --fork-url https://rpc.testnet.chain.robinhood.com
+  backend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: backend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: foundry-rs/foundry-toolchain@v1
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci --prefix ../contracts
+      - run: npm ci
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:ops
+  sdk:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: sdk } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run typecheck && npm run build
+  frontend:
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: frontend } }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run build
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/backend.Dockerfile -t pyra-backend .
+      - run: docker build -f deploy/web.Dockerfile -t pyra-web .
+      - run: docker run --rm -e SITE_DOMAIN=example.com -e ACME_EMAIL=a@example.com pyra-web caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - run: cd deploy && cp env.example .env && cp pyra.env.example pyra.env && mkdir -p secrets && for f in db_password database_url privy_app_secret webhook_signing_key operator_key coordinator_key verifier_key anthropic_api_key rpc_url backup_key; do touch secrets/$f; done && docker compose config -q

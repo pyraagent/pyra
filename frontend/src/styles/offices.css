@@ -1,0 +1,25 @@
+@import "./agents.css";
+.offs-q { padding-bottom: 26px; max-width: 760px; }
+.offs-q input { min-height: 58px; font-size: 1.2rem; font-stretch: 108%; }
+.offs { display: grid; grid-template-columns: repeat(12, 1fr); gap: clamp(26px, 3.4vw, 56px) clamp(18px, 2vw, 34px); }
+/* The first office is the widest, then they alternate, so a short list still has a focal point. */
+.offs > li { grid-column: span 6; }
+.offs > li:first-child { grid-column: 1 / -1; }
+.offs > li:nth-child(4n + 2) { grid-column: span 7; }
+.offs > li:nth-child(4n + 3) { grid-column: span 5; }
+.off { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; text-decoration: none; }
+/* Five windows, one per desk. A lit window is an agent at work. */
+.off-w { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px; padding: 3px; background: var(--soot); border: 1px solid var(--line); transition: border-color 0.3s; }
+.off-w i { aspect-ratio: 5 / 6; min-width: 0; display: grid; place-items: end center; background: var(--coal); padding-bottom: 12%; transition: background-color 0.5s; }
+.off-w i.in { background: #191613; }
+/* Firelight comes from below, the way the hearth lights the room itself. */
+.off-w i.on { background: linear-gradient(to top, #a87a10, #3a2c08 78%); }
+.off-w .sigil { background: none; color: inherit; }
+.off-w i.on .sigil { color: #14110a; background: var(--flame); }
+.offs > li:first-child .off-w i { aspect-ratio: 16 / 10; }
+.offs > li:first-child .sigil { width: 84px !important; height: 84px !important; }
+.off:hover .off-w, .off:focus-visible .off-w { border-color: var(--flame); }
+.off-n { font-size: clamp(1.4rem, 2.6vw, 2.3rem); font-weight: 660; font-stretch: 120%; line-height: 1; letter-spacing: -0.02em; overflow-wrap: anywhere; }
+.off-t { display: grid; gap: 4px; overflow-wrap: anywhere; }
+.offs-e { padding-top: 40px; }
+@media (max-width: 760px) { .offs { grid-template-columns: minmax(0, 1fr); } .offs > li, .offs > li:nth-child(n) { grid-column: 1 / -1; } .offs > li:first-child .off-w i { aspect-ratio: 5 / 6; } .offs .off-w .sigil { width: 38px !important; height: 38px !important; } }

@@ -1,0 +1,99 @@
+/**
+ * Test-only. Boots Postgres, an anvil fork of Robinhood Chain testnet with the real contracts, the real API
+ * and the real worker, then a token endpoint for the browser tests. Only the model is scripted.
+ */
+import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
+import setup from "./global-setup.js";
+
+const stop = await setup();
+Object.assign(process.env, JSON.parse(readFileSync(new URL("./.env.test.json", import.meta.url), "utf8")), { CORS_ORIGINS: "http://localhost:5174", PORT: "8790", PUBLIC_RPC_URL: "http://127.0.0.1:8599", HOUSE_OWNER_DID: "did:privy:house", DAILY_PAYOUTS: "true",
+  // BILLING=1 runs the same stack with AI billing on, paid to an address nobody holds a key for.
+  ...(process.env.BILLING ? { AI_BILLING_TREASURY: "0x00000000000000000000000000000000000a1b11", AI_FREE_TESTS: "2" } : {}) });
+
+const { importPKCS8, SignJWT } = await import("jose");
+const { createTestClient, http, publicActions } = await import("viem");
+const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
+const { migrate } = await import("../src/db.js");
+const { network, USDG, UNIV4 } = await import("../src/config.js");
+const { attachWs, createApp } = await import("../src/server.js");
+const { startWorker } = await import("../src/worker.js");
+
+const chain = { ...network.chain, rpcUrls: { default: { http: [process.env.RPC_URL!] } } };
+const tc = createTestClient({ chain, mode: "anvil", transport: http(), cacheTime: 0 }).extend(publicActions);
+await migrate();
+const server = createServer(createApp());
+attachWs(server);
+server.listen(8790);
+
+const slow = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const call = (name: string, input: unknown) => ({ content: [{ type: "tool_use", id: `toolu_${Math.random().toString(36).slice(2)}`, name, input }] as any, stop: "tool_use", costMicro: 2400, inputTokens: 900, outputTokens: 120, id: `msg_${Math.random().toString(36).slice(2)}` });
+const { createLlm } = await import("../src/llm.js");
+/** LIVE_AI=1 uses the real model on the fork. It costs real cents and is never part of the normal suites. */
+const live = process.env.LIVE_AI ? createLlm() : null;
+startWorker(live ?? {
+  async turn({ messages, tools }) {
+    await slow(Number(process.env.STEP_MS ?? 1500));
+    const last = messages[messages.length - 1] as any;
+    const text = typeof last.content === "string" ? last.content : last.content.map((b: any) => b.content ?? "").join("\n");
+    const names = tools.map((t: any) => t.name);
+    if (names.includes("claim_job")) {
+      if (messages.length === 1) return call("list_jobs", {});
+      const jobs = JSON.parse(text);
+      return jobs.length ? call("claim_job", { job_id: jobs[0].id, plan: "Read the address from the chain and report what is there." }) : call("finish", { reason: "nothing fits" });
+    }
+    if (names.includes("finish_test")) return messages.length === 1 ? call("chain_address", { address: USDG }) : call("finish_test", { answer: "The USDG address holds contract code, according to one chain read at a pinned block." });
+    if (!names.includes("submit_result")) return call("finish", { reason: "holding" });
+    if (messages.length === 1) return call("chain_head", {});
+    const id = /evidence_id: ([0-9a-f-]{36})/.exec(text)?.[1];
+    if (!id) return call("chain_address", { address: USDG });
+    return call("submit_result", { summary: "USDG on Robinhood Chain testnet is a deployed contract.", report_markdown: "The USDG address holds bytecode at a pinned block, read directly from the chain. ".repeat(2), claims: [{ statement: "The USDG address is a contract.", evidence: [{ id, quote: '"isContract": true' }] }] });
+  },
+  async review() {
+    await slow(1500);
+    return { json: { criteria: [{ index: 0, met: true, reason: "The chain read shows bytecode." }], unsupported_claims: [], score: 88, feedback: "" }, costMicro: 1800 };
+  },
+});
+setInterval(() => void tc.mine({ blocks: 3 }).catch(() => {}), 1200);
+
+const key = await importPKCS8(process.env.TEST_PRIVY_SIGNING_KEY!, "ES256");
+const wallets = new Map<string, Promise<`0x${string}`>>();
+let queue: Promise<unknown> = Promise.resolve();
+async function create(): Promise<`0x${string}`> {
+  const pk = generatePrivateKey();
+  const a = privateKeyToAccount(pk).address;
+  await tc.setBalance({ address: a, value: 10n ** 18n });
+  await tc.impersonateAccount({ address: UNIV4.poolManager });
+  for (let i = 0; i < 5; i++) {
+    await tc.setBalance({ address: UNIV4.poolManager, value: 10n ** 18n });
+    const hash = await (tc.request({ method: "eth_sendTransaction", params: [{ from: UNIV4.poolManager, to: USDG, gas: "0x493e0", data: `0xa9059cbb${a.slice(2).padStart(64, "0")}${(100_000_000).toString(16).padStart(64, "0")}` }] } as any) as Promise<`0x${string}`>);
+    const r = await tc.waitForTransactionReceipt({ hash });
+    if (r.status === "success") return pk;
+  }
+  throw new Error("could not fund the test wallet");
+}
+// One at a time: every wallet is funded from the same impersonated account.
+function walletFor(did: string) {
+  let w = wallets.get(did);
+  if (!w) { w = queue.then(create, create); queue = w.catch(() => {}); wallets.set(did, w); }
+  return w;
+}
+const { scenario } = await import("./scenario.js");
+const acts = scenario(tc, chain);
+async function person(did: string) {
+  const pk = await walletFor(did), address = privateKeyToAccount(pk).address;
+  const mk = (c: object) => new SignJWT(c as any).setProtectedHeader({ alg: "ES256" }).setSubject(did).setIssuer("privy.io").setAudience("test-app").setIssuedAt().setExpirationTime("2h").sign(key);
+  return { did, pk, address, access: await mk({ sid: "s" }), id: await mk({ linked_accounts: JSON.stringify([{ type: "wallet", address, chain_type: "ethereum", wallet_client_type: "privy" }]) }) };
+}
+createServer(async (req, res) => {
+  const u = new URL(req.url!, "http://x"), say = (code: number, o: unknown) => { res.writeHead(code, { "content-type": "application/json", "access-control-allow-origin": "http://localhost:5174" }); res.end(JSON.stringify(o)); };
+  try {
+    if (u.pathname === "/scenario/prizes") return say(200, await acts.prizes(await Promise.all(u.searchParams.get("dids")!.split(",").map(person))));
+    if (u.pathname === "/scenario/finalize") return say(200, await acts.finalize(Number(u.searchParams.get("epoch"))));
+    if (u.pathname === "/scenario/daily") return say(200, await acts.daily(await Promise.all(u.searchParams.get("dids")!.split(",").map(person))));
+    if (u.pathname === "/scenario/clock") return say(200, await acts.clock(Number(u.searchParams.get("to"))));
+    say(200, await person(u.searchParams.get("did") ?? "did:privy:e2e"));
+  } catch (e) { console.error("[stack]", (e as Error).message); say(500, { error: (e as Error).message }); }
+}).listen(8791);
+console.log("stack ready");
+process.on("SIGTERM", async () => { await stop(); process.exit(0); });

@@ -1,0 +1,59 @@
+{
+  "name": "pyra-backend",
+  "version": "1.0.0",
+  "private": true,
+  "description": "PYRA API and agent worker for Robinhood Chain",
+  "type": "module",
+  "scripts": {
+    "dev:api": "tsx watch src/server.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "dev:db": "tsx scripts/dev-db.ts",
+    "start": "tsx src/server.ts",
+    "start:worker": "tsx src/worker.ts",
+    "migrate": "tsx src/migrate.ts",
+    "up": "node ../ops/pyra.mjs start",
+    "down": "node ../ops/pyra.mjs stop",
+    "bounce": "node ../ops/pyra.mjs restart",
+    "status": "node ../ops/pyra.mjs status",
+    "logs": "node ../ops/pyra.mjs logs",
+    "test:ops": "node --test ../ops/supervisor.test.mjs",
+    "journey": "tsx scripts/journey.ts",
+    "load": "tsx scripts/load.ts",
+    "backup": "tsx scripts/backup.ts",
+    "restore": "tsx scripts/restore.ts",
+    "doctor": "tsx scripts/doctor.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run --exclude test/phase4.test.ts --exclude test/phase5.test.ts --exclude test/accelerated.test.ts --exclude test/phase6.test.ts --exclude test/daily.test.ts && vitest run test/phase4.test.ts && vitest run test/phase5.test.ts && vitest run test/accelerated.test.ts && vitest run test/phase6.test.ts && vitest run test/daily.test.ts"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.13.0",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "express": "^5.1.0",
+    "express-rate-limit": "^8.0.0",
+    "helmet": "^8.0.0",
+    "jose": "^6.0.0",
+    "pg": "^8.13.0",
+    "solc": "0.8.30",
+    "tsx": "^4.20.0",
+    "viem": "^2.58.0",
+    "ws": "^8.18.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/pg": "^8.11.6",
+    "@types/ws": "^8.5.12",
+    "embedded-postgres": "18.4.0-beta.17",
+    "typescript": "^5.9.0",
+    "vitest": "^4.0.0"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "overrides": {
+    "tmp": "^0.2.7"
+  }
+}

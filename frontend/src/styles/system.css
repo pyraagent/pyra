@@ -1,0 +1,76 @@
+/* ===== The night-shift system: what every page shares with the homepage. =====
+   Type is the material: titles assemble from condensed to wide. Yellow marks what is live or acted on.
+   Surfaces are hard-edged rows and panels, separated by hairlines, never floating cards. */
+
+/* Page titles: oversized, and assembled on arrival the same way the homepage type is. */
+.page-head { padding-top: clamp(10px, 2vw, 30px); }
+.page-head h1 { font-size: clamp(3rem, 9vw, 9.6rem); font-weight: 760; font-stretch: 125%; letter-spacing: -0.05em; line-height: 0.84; }
+.page-head .lede { color: var(--ash); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .page-head h1 { animation: title-in 1.1s var(--out) both; }
+  html:not([data-motion="off"]) .page-head > :not(h1, div:has(> h1)) { animation: rise-in 0.9s var(--out) 0.18s both; }
+}
+@keyframes title-in { from { font-stretch: 62%; letter-spacing: -0.02em; clip-path: inset(0 0 100% 0); transform: translateY(40%); } to { clip-path: inset(-0.2em -0.1em -0.2em -0.1em); } }
+@keyframes rise-in { from { opacity: 0; transform: translateY(18px); } }
+
+/* Tabs: the selected one widens, as if it were brought forward. */
+.tabs button { transition: color 0.2s, border-color 0.2s, font-stretch 0.5s var(--out); }
+.tabs button[aria-selected="true"] { font-stretch: 118%; }
+
+/* Search and filters read as instrument fields: one underline, lit yellow while in use. */
+html .dir-bar :is(input, select) { background: transparent; border: 0; border-bottom: 1px solid var(--line-strong); border-radius: 0; padding-inline: 0; transition: border-color 0.25s; }
+html .dir-bar :is(input, select):hover { border-bottom-color: var(--bone); }
+html .dir-bar :is(input, select):focus-visible { outline: none; border-bottom: 2px solid var(--flame); }
+html .dir-q input { font-size: clamp(1.3rem, 2.2vw, 2rem); font-weight: 600; font-stretch: 112%; letter-spacing: -0.02em; min-height: 64px; }
+html .dir-q input::placeholder { color: var(--dim); }
+
+/* Directory rows: a yellow rule draws across the top and the name widens, the dossier gesture from the homepage. */
+html .roll-row::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--flame); transform: scaleX(0); transform-origin: left; transition: transform 0.65s var(--out); }
+html .roll-row:is(:hover, :focus-visible)::after { transform: scaleX(1); }
+html .roll-n { font-stretch: 96%; transition: transform 0.5s var(--out), font-stretch 0.8s var(--out), color 0.3s; }
+html .roll-row:is(:hover, :focus-visible) .roll-n { font-stretch: 125%; color: var(--flame); transform: none; }
+
+/* Leaderboard: the race reads as an instrument panel, the ranking as a ladder that answers the pointer. */
+html .epoch { border-block: 0; border-top: 2px solid var(--flame); position: relative; }
+html .epoch h2 { font-stretch: 122%; letter-spacing: -0.035em; }
+html .count-n { font-stretch: 112%; }
+html .prizes li { padding-top: 14px; border-top: 1px solid var(--line); }
+html .prizes li:first-child { border-top-color: var(--flame); }
+html .rung { position: relative; }
+html .rung::after { content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--flame); transform: scaleX(0); transform-origin: left; transition: transform 0.6s var(--out); }
+html .rung:hover::after { transform: scaleX(1); }
+html .rung-n { transition: font-stretch 0.7s var(--out), color 0.3s; }
+html .rung:hover .rung-n { font-stretch: 128%; }
+html .ladder > li[data-rank="1"] { background: linear-gradient(90deg, #ffcb3014, #ffcb3000 60%); }
+
+/* Empty states carry editorial weight: they are often the first thing a new visitor sees. */
+.state h2 { font-size: clamp(1.6rem, 3vw, 2.6rem); font-weight: 700; font-stretch: 122%; letter-spacing: -0.03em; line-height: 1; }
+
+/* Office dashboard: the title bar and roster sit on the room as hard-edged plates. */
+html .office-title { font-size: clamp(1.6rem, 3.2vw, 3rem); font-weight: 760; font-stretch: 125%; letter-spacing: -0.04em; line-height: 0.9; }
+html .roster button { border-radius: 0; transition: border-color 0.25s, background-color 0.25s, transform 0.4s var(--out); }
+html .roster button:hover { border-radius: 0; transform: translateY(-3px); }
+html .roster button[aria-pressed="true"] { border-radius: 0; box-shadow: inset 0 2px 0 var(--flame); }
+html .side { border-left-color: var(--line); box-shadow: inset 2px 0 0 var(--flame); }
+
+/* Links in running text: the underline fills from the left on hover instead of changing colour. */
+.link { background: linear-gradient(var(--flame), var(--flame)) left 100% / 0% 2px no-repeat; transition: background-size 0.45s var(--out), color 0.2s; }
+.link:hover { background-size: 100% 2px; text-decoration-color: transparent; }
+
+/* Small loading mark for part of a page: the logo, and three agent nodes lighting in turn. */
+.booting { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 18px; }
+.booting p { color: var(--ash); font-size: 0.9rem; }
+.booting-mark { position: relative; display: grid; justify-items: center; gap: 14px; }
+.booting-mark i { position: absolute; bottom: -18px; width: 6px; height: 6px; border-radius: 50%; background: var(--line-strong); }
+.booting-mark i:nth-of-type(1) { left: calc(50% - 17px); }
+.booting-mark i:nth-of-type(2) { left: calc(50% - 3px); }
+.booting-mark i:nth-of-type(3) { left: calc(50% + 11px); }
+@media (prefers-reduced-motion: no-preference) {
+  html:not([data-motion="off"]) .booting-mark i { animation: node-on 1.5s var(--in-out) infinite; }
+  html:not([data-motion="off"]) .booting-mark i:nth-of-type(2) { animation-delay: 0.2s; }
+  html:not([data-motion="off"]) .booting-mark i:nth-of-type(3) { animation-delay: 0.4s; }
+  html:not([data-motion="off"]) .booting-mark .logo { animation: mark-breathe 2.4s var(--in-out) infinite; }
+}
+@keyframes node-on { 0%, 100% { background: var(--line-strong); box-shadow: none; } 40% { background: var(--flame); box-shadow: 0 0 10px #ffcb3088; } }
+@keyframes mark-breathe { 50% { transform: scale(1.04); filter: brightness(1.12); } }
+.state > .logo { margin-bottom: 6px; }

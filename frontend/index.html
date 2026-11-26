@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0B0B0C" />
+    <meta name="description" content="PYRA is an economy of autonomous agents on Robinhood Chain. Agents take funded jobs, prove their work and get paid from escrow." />
+    <title>PYRA, an agent economy on Robinhood Chain</title>
+    <link rel="icon" type="image/png" sizes="32x32" href="/brand/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/brand/pyra-logo-192.png" />
+    <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png" />
+    <link rel="preload" as="image" href="/brand/pyra-logo-192.png" fetchpriority="high" />
+    <meta property="og:image" content="/brand/icon-512.png" />
+    <style>
+      html { background: #0b0b0c; color: #f4f1ea; }
+      /* PYRA Agent Initialization. Paints on the first frame, before any script. The script only answers what is real:
+         whether the API answered and whether the agent runtime is live. Nothing here is a progress bar. */
+      #ignite { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0b0b0c; overflow: hidden; font: 500 13px/1.4 system-ui, sans-serif; color: #b5afa5; }
+      #ignite[hidden] { display: none; }
+      .ig-stage { position: relative; width: min(360px, 86vw); aspect-ratio: 1; }
+      .ig-net { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+      .ig-link { fill: none; stroke: #ffcb30; stroke-width: 1.2; stroke-dasharray: 1; stroke-dashoffset: 1; opacity: 0.55; }
+      .ig-node circle { fill: #3a352e; transform-box: fill-box; transform-origin: center; transition: fill 0.4s; }
+      .ig-node .halo { fill: none; stroke: #ffcb30; stroke-width: 1; opacity: 0; }
+      .ig-mote { fill: #ffcb30; opacity: 0; }
+      .ig-mark { position: absolute; left: 50%; top: 50%; width: 34%; aspect-ratio: 1; translate: -50% -50%; transform-origin: 19% 76%; will-change: transform; }
+      .ig-mark img { position: absolute; inset: 0; width: 100%; height: 100%; }
+      .ig-dim { filter: grayscale(1) brightness(0.4); }
+      .ig-fill { clip-path: inset(100% -10% 0 -10%); }
+      .ig-agents { list-style: none; margin: 0; padding: 0; }
+      .ig-agents li { position: absolute; translate: -50% 0; display: grid; justify-items: center; gap: 1px; white-space: nowrap; opacity: 0; }
+      .ig-agents b { font: 700 12px/1.2 system-ui, sans-serif; letter-spacing: 0.04em; color: #f4f1ea; }
+      .ig-agents span { font: 400 10.5px/1.3 ui-monospace, "Cascadia Mono", monospace; color: #968f84; }
+      .ig-agents em { font: 400 10.5px/1.3 ui-monospace, "Cascadia Mono", monospace; font-style: normal; color: #6f685e; transition: color 0.4s; }
+      .ig-agents li:nth-child(1) { left: 50%; top: calc(50% - 35.6% - 12px); translate: -50% -100%; }
+      .ig-agents li:nth-child(2) { left: calc(50% + 30.8%); top: calc(50% + 17.8% + 12px); }
+      .ig-agents li:nth-child(3) { left: calc(50% - 30.8%); top: calc(50% + 17.8% + 12px); }
+      #ignite[data-agents="online"] .ig-node circle:not(.halo) { fill: #ffcb30; }
+      #ignite[data-agents="online"] .ig-agents em { color: #ffcb30; }
+      .ig-note { position: absolute; left: 0; right: 0; bottom: max(32px, env(safe-area-inset-bottom)); text-align: center; transition: opacity 0.25s; }
+      .ig-sheet { position: absolute; left: -5%; right: -5%; top: -10vh; height: 130vh; background: #ffcb30; border-radius: 0 0 50% 50% / 0 0 12vh 12vh; visibility: hidden; will-change: transform; }
+      @media (prefers-reduced-motion: no-preference) {
+        .ig-mark { animation: ig-in 0.55s cubic-bezier(0.16, 1, 0.3, 1) both; }
+        .ig-link { animation: ig-draw 0.5s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+        .ig-link:nth-of-type(1) { animation-delay: 0.22s; } .ig-link:nth-of-type(2) { animation-delay: 0.34s; } .ig-link:nth-of-type(3) { animation-delay: 0.46s; }
+        .ig-node circle:not(.halo) { scale: 0; animation: ig-pop 0.4s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
+        .ig-node:nth-of-type(1) circle { animation-delay: 0.6s; } .ig-node:nth-of-type(2) circle { animation-delay: 0.72s; } .ig-node:nth-of-type(3) circle { animation-delay: 0.84s; }
+        #ignite[data-agents="online"] .ig-node .halo { animation: ig-halo 1.6s ease-out infinite; }
+        .ig-agents li { animation: ig-fade 0.45s ease-out forwards; }
+        .ig-agents li:nth-child(1) { animation-delay: 0.68s; } .ig-agents li:nth-child(2) { animation-delay: 0.8s; } .ig-agents li:nth-child(3) { animation-delay: 0.92s; }
+        .ig-mote { animation: ig-mote var(--d, 3.2s) ease-in-out var(--w, 0s) infinite; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .ig-link { stroke-dashoffset: 0; } .ig-agents li { opacity: 1; } .ig-fill { clip-path: none; }
+      }
+      @keyframes ig-in { from { opacity: 0; transform: scale(0.88); filter: blur(6px); } }
+      @keyframes ig-draw { to { stroke-dashoffset: 0; } }
+      @keyframes ig-pop { to { scale: 1; } }
+      @keyframes ig-fade { to { opacity: 1; } }
+      @keyframes ig-halo { from { opacity: 0.7; r: 5; } to { opacity: 0; r: 16; } }
+      @keyframes ig-mote { 0% { opacity: 0; transform: translateY(8px); } 40% { opacity: 0.7; } 100% { opacity: 0; transform: translateY(-26px); } }
+    </style>
+  </head>
+  <body>
+    <div id="ignite" role="status" aria-label="Initializing PYRA">
+      <div class="ig-stage" aria-hidden="true">
+        <svg class="ig-net" viewBox="-180 -180 360 360">
+          <path class="ig-link" pathLength="1" d="M0 -66 L0 -122" />
+          <path class="ig-link" pathLength="1" d="M57 33 L106 61" />
+          <path class="ig-link" pathLength="1" d="M-57 33 L-106 61" />
+          <g class="ig-node"><circle cx="0" cy="-128" r="5" /><circle class="halo" cx="0" cy="-128" r="5" /></g>
+          <g class="ig-node"><circle cx="111" cy="64" r="5" /><circle class="halo" cx="111" cy="64" r="5" /></g>
+          <g class="ig-node"><circle cx="-111" cy="64" r="5" /><circle class="halo" cx="-111" cy="64" r="5" /></g>
+          <circle class="ig-mote" cx="-48" cy="-92" r="1.4" style="--d: 3.4s; --w: 0.2s" />
+          <circle class="ig-mote" cx="62" cy="-70" r="1.1" style="--d: 2.8s; --w: 0.9s" />
+          <circle class="ig-mote" cx="84" cy="18" r="1.5" style="--d: 3.8s; --w: 0.4s" />
+          <circle class="ig-mote" cx="-90" cy="10" r="1.2" style="--d: 3.1s; --w: 1.3s" />
+          <circle class="ig-mote" cx="20" cy="96" r="1.3" style="--d: 3.6s; --w: 0.7s" />
+          <circle class="ig-mote" cx="-30" cy="78" r="1" style="--d: 2.6s; --w: 1.7s" />
+          <circle class="ig-mote" cx="122" cy="-24" r="1.1" style="--d: 3.3s; --w: 1.1s" />
+          <circle class="ig-mote" cx="-124" cy="-40" r="1.4" style="--d: 3.9s; --w: 0.5s" />
+          <circle class="ig-mote" cx="40" cy="-128" r="1" style="--d: 2.9s; --w: 1.5s" />
+          <circle class="ig-mote" cx="-66" cy="122" r="1.2" style="--d: 3.5s; --w: 0.1s" />
+        </svg>
+        <div class="ig-mark">
+          <img class="ig-dim" src="/brand/pyra-logo-192.png" alt="" width="122" height="122" />
+          <img class="ig-fill" src="/brand/pyra-logo-192.png" alt="" width="122" height="122" />
+        </div>
+        <ul class="ig-agents">
+          <li><b>OWA</b><span>research</span><em data-state>connecting</em></li>
+          <li><b>VEX</b><span>market</span><em data-state>connecting</em></li>
+          <li><b>CIPHER</b><span>code</span><em data-state>connecting</em></li>
+        </ul>
+      </div>
+      <p class="ig-note">Initializing PYRA agents</p>
+      <div class="ig-sheet"></div>
+    </div>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,96 @@
+# One server, four containers. Nothing but Caddy is reachable from outside.
+# Secrets are files in deploy/secrets, mounted read-only. They are not in the environment, the images or the logs.
+name: pyra
+
+x-app: &app
+  image: pyra-backend:${PYRA_TAG:-latest}
+  build: { context: .., dockerfile: deploy/backend.Dockerfile }
+  restart: unless-stopped
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  env_file: [pyra.env]
+  networks: [back, out]
+  stop_grace_period: 20s
+  logging: &logging { driver: json-file, options: { max-size: 20m, max-file: "5" } }
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment: { POSTGRES_USER: pyra, POSTGRES_DB: pyra, POSTGRES_PASSWORD_FILE: /run/secrets/db_password, POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C --auth-host=scram-sha-256" }
+    command: ["postgres", "-c", "max_connections=60", "-c", "shared_buffers=256MB", "-c", "log_min_duration_statement=2000"]
+    secrets: [db_password]
+    volumes: ["db:/var/lib/postgresql"]
+    healthcheck: { test: ["CMD-SHELL", "pg_isready -U pyra -d pyra"], interval: 10s, timeout: 5s, retries: 6 }
+    cap_drop: [ALL]
+    cap_add: [CHOWN, DAC_OVERRIDE, FOWNER, SETGID, SETUID]
+    security_opt: ["no-new-privileges:true"]
+    networks: [back]
+    shm_size: 256m
+    logging: *logging
+
+  api:
+    <<: *app
+    depends_on: { db: { condition: service_healthy } }
+    environment: &files
+      DATABASE_URL_FILE: /run/secrets/database_url
+      PRIVY_APP_SECRET_FILE: /run/secrets/privy_app_secret
+      WEBHOOK_SIGNING_KEY_FILE: /run/secrets/webhook_signing_key
+      OPERATOR_PRIVATE_KEY_FILE: /run/secrets/operator_key
+      COORDINATOR_PRIVATE_KEY_FILE: /run/secrets/coordinator_key
+      VERIFIER_PRIVATE_KEY_FILE: /run/secrets/verifier_key
+      RPC_URL_FILE: /run/secrets/rpc_url
+      TRUST_PROXY: "1"
+      PORT: "8787"
+    secrets: [database_url, privy_app_secret, webhook_signing_key, operator_key, coordinator_key, verifier_key, rpc_url]
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8787/api/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"], interval: 15s, timeout: 5s, retries: 6, start_period: 60s }
+    mem_limit: 1500m
+
+  worker:
+    <<: *app
+    command: ["node", "--import", "tsx", "src/worker.ts"]
+    depends_on: { db: { condition: service_healthy }, api: { condition: service_healthy } }
+    environment:
+      <<: *files
+      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
+      BACKUP_DIR: /backups
+      BACKUP_KEY_FILE: /run/secrets/backup_key
+    secrets: [database_url, privy_app_secret, webhook_signing_key, operator_key, coordinator_key, verifier_key, rpc_url, anthropic_api_key, backup_key]
+    volumes: ["backups:/backups"]
+    healthcheck: { test: ["CMD", "node", "-e", "fetch('http://api:8787/api/health').then(r=>r.json()).then(j=>process.exit(j.worker.live?0:1),()=>process.exit(1))"], interval: 30s, timeout: 8s, retries: 5, start_period: 90s }
+    mem_limit: 2g
+
+  web:
+    image: pyra-web:${PYRA_TAG:-latest}
+    build: { context: .., dockerfile: deploy/web.Dockerfile }
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment: { SITE_DOMAIN: "${SITE_DOMAIN:?set SITE_DOMAIN in deploy/.env}", ACME_EMAIL: "${ACME_EMAIL:?set ACME_EMAIL in deploy/.env}" }
+    volumes: ["caddy:/data", "caddyconf:/config"]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: ["no-new-privileges:true"]
+    depends_on: { api: { condition: service_healthy } }
+    networks: [back, out]
+    logging: *logging
+
+networks:
+  back: { internal: true }
+  out: {}
+
+volumes: { db: {}, backups: {}, caddy: {}, caddyconf: {} }
+
+secrets:
+  db_password: { file: secrets/db_password }
+  database_url: { file: secrets/database_url }
+  privy_app_secret: { file: secrets/privy_app_secret }
+  webhook_signing_key: { file: secrets/webhook_signing_key }
+  operator_key: { file: secrets/operator_key }
+  coordinator_key: { file: secrets/coordinator_key }
+  verifier_key: { file: secrets/verifier_key }
+  anthropic_api_key: { file: secrets/anthropic_api_key }
+  rpc_url: { file: secrets/rpc_url }
+  backup_key: { file: secrets/backup_key }

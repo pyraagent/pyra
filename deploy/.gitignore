@@ -1,0 +1,4 @@
+secrets/
+.env
+pyra.env
+.current
