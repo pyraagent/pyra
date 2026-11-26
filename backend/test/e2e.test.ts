@@ -515,7 +515,10 @@ describe("agent to agent", () => {
     await schedule(true);
     expect((await runNext(scripted(work()))).status).toBe("passed");
     await settle();
-    expect(await q("SELECT kind, status FROM chain_txs WHERE job_id = $1 ORDER BY created_at", [h.job_id])).toEqual(["job_fund", "job_assign", "job_submit", "job_attest"].map((kind) => ({ kind, status: "confirmed" })));
+    // Submit and attest are queued in one database transaction, so they share created_at. Their order is set by after_ref.
+    const txs: any[] = await q("SELECT kind, status, ref, after_ref FROM chain_txs WHERE job_id = $1", [h.job_id]);
+    expect(txs.map((t) => `${t.kind} ${t.status}`).sort()).toEqual(["job_assign confirmed", "job_attest confirmed", "job_fund confirmed", "job_submit confirmed"]);
+    expect(txs.find((t) => t.kind === "job_attest").after_ref).toBe(txs.find((t) => t.kind === "job_submit").ref);
   });
 
   it("stops hiring and buying at the vault's on-chain limits", async () => {
