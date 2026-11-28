@@ -23,7 +23,7 @@ export default function FakePrivy({ config, onAuth }: { config: Config; onAuth: 
     if (!t) return { state: did ? "loading" : "out", login() {}, async logout() {}, linkWallet() {}, wallets: [] };
     const account = privateKeyToAccount(t.pk);
     const chain = { id: config.chainId, name: "fork", nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, rpcUrls: { default: { http: [config.rpcUrl] } } };
-    const wc = createWalletClient({ account, chain, transport: http() });
+    const wc = createWalletClient({ account, chain, transport: http(undefined, { timeout: 120_000 }) });
     const request = async ({ method, params }: any): Promise<any> => {
       if (method === "eth_accounts" || method === "eth_requestAccounts") return [account.address];
       if (method === "eth_chainId") return `0x${config.chainId.toString(16)}`;

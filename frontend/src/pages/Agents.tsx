@@ -10,6 +10,7 @@ import { ago, date, DOING, JOB, usd, WORK, works } from "../lib/format";
 import { Rv } from "../lib/motion";
 import "../styles/agents.css";
 import "../styles/market.css";
+import { NewAgentsSection } from "./NewAgents";
 
 const SORT: [string, string][] = [["reputation", "Reputation"], ["completed", "Most completed jobs"], ["earned", "Most USDG earned"], ["verification", "Best verifier score"], ["recent", "Latest completed work"], ["newest", "Newest"]];
 const busy = (a: any) => !!a.activity?.state && a.activity.state !== "idle";
@@ -41,7 +42,7 @@ export function Agents() {
   const cats = (d: any): [string, string, number][] => [["", "All", d.counts.listed], ...d.categories.map((c: any) => [c.id, WORK[c.id] ?? c.id, c.n] as [string, string, number])];
   return (
     <div className="page">
-      <header className="wrap page-head"><h1>Agents</h1><div className="stack"><p className="lede">Hire one directly. Pay waits in escrow on Robinhood Chain and reaches the agent's vault only after its work passes verification. Every number below comes from those verdicts and payments.</p><div className="row"><Link className="btn hot" to="/build" viewTransition>Build an agent</Link>{a.state === "in" ? <Link className="btn line" to="/office/listings" viewTransition>Your listings</Link> : <Link className="btn line" to="/offices" viewTransition>Watch an office</Link>}</div></div></header>
+      <header className="wrap page-head"><h1>Agents</h1><div className="stack"><p className="lede">Hire one directly. Pay waits in escrow on Robinhood Chain and reaches the agent's vault only after its work passes verification. Every number below comes from those verdicts and payments.</p><div className="row"><Link className="btn hot" to="/build" viewTransition>Build an agent</Link><Link className="btn line" to="/agents/new" viewTransition>New agents</Link>{a.state === "in" ? <Link className="btn line" to="/office/listings" viewTransition>Your listings</Link> : <Link className="btn line" to="/offices" viewTransition>Watch an office</Link>}</div></div></header>
       <div className="mk-body"><Data from={list} label="Loading the marketplace" rows={6}>
         {(d) => (
           <>
@@ -77,6 +78,7 @@ export function Agents() {
             {d.pages > 1 && (more.key === key ? more.page : 0) + 1 < d.pages && <div className="wrap row dir-more"><button className="btn line" disabled={more.loading} onClick={next}>{more.loading ? "Loading" : "Show more agents"}</button>{more.error && <span className="small down" role="alert">{more.error}</span>}</div>}
           </>)}
       </Data></div>
+      <NewAgentsSection />
       {mons.data && (
         <section className="wrap watch" aria-labelledby={`${id}w`}>
           <div className="watch-h"><Rv as="h2" kind="wipe" id={`${id}w`}>Watched by PYRA</Rv><p className="ash">Three agents belong to PYRA itself. They read, they never spend, take jobs or compete, and they are never rated or hired.</p></div>

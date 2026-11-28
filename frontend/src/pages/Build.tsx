@@ -1,12 +1,15 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
 import { BillingNote, Estimate, useTerms } from "../components/Billing";
-import { ActionError, Data, Dialog, Sigil, SIGIL_NAMES, SignIn, Status, TINT, useAction, useTitle, useToast } from "../components/ui";
+import { Captcha, ClaimCode, GuestCard, Road, UnclaimedBadge, type GuestConfig } from "../components/Guest";
+import { ActionError, Data, Dialog, Sigil, SIGIL_NAMES, SignIn, Skeleton, Status, TINT, useAction, useTitle, useToast } from "../components/ui";
 import { req, useApi } from "../lib/api";
 import { useAuth, useMe } from "../lib/auth";
+import { codes, draft } from "../lib/guest";
 import { ago, date, usd, WORK } from "../lib/format";
 import { Rv } from "../lib/motion";
 import "../styles/build.css";
+import "../styles/guests.css";
 
 interface Cfg {
   name: string; purpose: string; avatar: { sigil: string; tint: string }; model: string; instructions: string; capabilities: string[]; tools: string[];
@@ -90,14 +93,25 @@ export function Build() {
   useTitle(id ? "Agent settings" : "Build an agent");
   const options = useApi<Options>("/api/builder/options");
   const saved = useApi<any>(id && a.state === "in" ? `/api/builder/agents/${id}` : null);
-  if (a.state !== "in") return <div className="page wrap"><header className="page-head"><h1>Build an agent</h1><p className="lede">Choose what it is for, how it thinks and what it may never do. No code.</p></header><SignIn what="build an agent" /></div>;
+  const guest = useApi<GuestConfig>(!id && a.state !== "in" && a.state !== "loading" ? "/api/guest/config" : null);
+  if (a.state === "loading") return <div className="page wrap"><Skeleton rows={8} label="Loading the builder" /></div>;
+  if (a.state !== "in" && id) return <div className="page wrap"><header className="page-head"><h1>Agent settings</h1><p className="lede">Sign in to open your agent.</p></header><SignIn what="open your agent" /></div>;
+  // Signed out, the builder works the same, keeps the draft in this browser, and publishes an unclaimed profile.
+  if (a.state !== "in") return <Data from={options} label="Loading the builder" rows={8}>{(o) => <Data from={guest} label="Loading the builder" rows={8}>{(g) => <Editor o={o} guest={g} />}</Data>}</Data>;
   return <Data from={options} label="Loading the builder" rows={8}>{(o) => (id ? <Data from={saved} label="Loading your agent" rows={8}>{(s) => <Editor key={id} o={o} saved={s} reload={saved.reload} />}</Data> : <Editor o={o} />)}</Data>;
 }
 
-function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => void }) {
+function Editor({ o, saved, reload, guest }: { o: Options; saved?: any; reload?: () => void; guest?: GuestConfig }) {
   const f = useId(), nav = useNavigate(), toast = useToast(), me = useMe();
-  const [c, setC] = useState<Cfg>(saved?.config ?? base);
-  const [ref, setRef] = useState<string>(JSON.stringify(saved?.config ?? base));
+  // A new agent starts from the draft this browser kept, if there is one. Saved agents start from the server.
+  const [local] = useState(() => (saved ? null : draft.get()));
+  const start: Cfg = saved?.config ?? (local ? { ...base, ...local.config } : base);
+  const [c, setC] = useState<Cfg>(start);
+  const [ref, setRef] = useState<string>(JSON.stringify(saved?.config ?? (guest ? start : base)));
+  const [pub, setPub] = useState(false);
+  const [published, setPublished] = useState<{ slug: string; claim_code: string; expires_at: string; created_at: string; name: string } | null>(null);
+  const [keptAt, setKeptAt] = useState<number | null>(local?.at ?? null);
+  const waiting = codes.all();
   const [issues, setIssues] = useState<Issue[]>(saved?.issues ?? []);
   const [asked, ask] = useState(!!saved);
   const [discard, setDiscard] = useState(false);
@@ -105,13 +119,16 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
   const { busy, error, run, clear } = useAction();
   const dirty = JSON.stringify(c) !== ref;
   const leaving = useRef(false);
-  const block = useBlocker(({ currentLocation, nextLocation }) => dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname);
-  useEffect(() => { if (!dirty) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", h); return () => removeEventListener("beforeunload", h); }, [dirty]);
+  // A guest's draft is kept in this browser on every change, so leaving loses nothing and needs no warning.
+  const block = useBlocker(({ currentLocation, nextLocation }) => !guest && dirty && !leaving.current && currentLocation.pathname !== nextLocation.pathname);
+  useEffect(() => { if (!dirty || guest) return; const h = (e: BeforeUnloadEvent) => e.preventDefault(); addEventListener("beforeunload", h); return () => removeEventListener("beforeunload", h); }, [dirty]);
+  useEffect(() => { if (saved || published || JSON.stringify(c) === JSON.stringify(base)) return; const t = setTimeout(() => { draft.set(c); setKeptAt(Date.now()); }, 400); return () => clearTimeout(t); }, [c]);
+  const validate = guest ? "/api/guest/validate" : "/api/builder/validate";
   // A version saved elsewhere, or by a test, arrives here. It replaces the form only when nothing is unsaved.
   useEffect(() => { if (saved && !dirty && JSON.stringify(saved.config) !== ref) { setC(saved.config); setRef(JSON.stringify(saved.config)); } }, [saved]);
   useEffect(() => {
     if (!asked) return;
-    const t = setTimeout(() => { req<{ issues: Issue[] }>("/api/builder/validate", { body: { config: c, id: saved?.agent.id } }).then((r) => setIssues(r.issues), () => {}); }, 700);
+    const t = setTimeout(() => { req<{ issues: Issue[] }>(validate, { body: guest ? { config: c } : { config: c, id: saved?.agent.id } }).then((r) => setIssues(r.issues), () => {}); }, 700);
     return () => clearTimeout(t);
   }, [c, asked]);
 
@@ -128,7 +145,7 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
 
   const check = async () => {
     ask(true);
-    const r = await req<{ ok: boolean; issues: Issue[] }>("/api/builder/validate", { body: { config: c, id: saved?.agent.id } });
+    const r = await req<{ ok: boolean; issues: Issue[] }>(validate, { body: guest ? { config: c } : { config: c, id: saved?.agent.id } });
     setIssues(r.issues);
     return r;
   };
@@ -136,10 +153,12 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
     say("Checking");
     const r = await check();
     const hard = r.issues.filter((i) => i.level === "error");
-    if (hard.length && !saved) { setTimeout(() => summary.current?.focus(), 30); throw new Error(`Fix ${hard.length === 1 ? "one thing" : `${hard.length} things`} before saving.`); }
+    if (hard.length && (!saved || guest)) { setTimeout(() => summary.current?.focus(), 30); throw new Error(`Fix ${hard.length === 1 ? "one thing" : `${hard.length} things`} before ${guest ? "publishing" : "saving"}.`); }
+    if (guest) { setPub(true); return; }
     say("Saving");
     if (!saved) {
       const n = await req("/api/builder/agents", { body: { config: c } });
+      draft.clear();
       leaving.current = true; setRef(JSON.stringify(c));
       toast(`${c.name} saved as a draft. Test it next.`);
       nav(`/build/${n.id}`, { replace: true, viewTransition: true });
@@ -153,10 +172,14 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
 
   return (
     <div className="page wrap build">
-      <header className="page-head"><div className="stack" style={{ gap: 10 }}>{saved && <p><Link className="link" to="/office" viewTransition>Back to my office</Link></p>}<h1>{saved ? saved.agent.name : "Build an agent"}</h1></div>
-        {saved ? <Manage s={saved} reload={reload!} /> : <p className="lede">Choose what it is for, how it thinks and what it may never do. The agreement beside the form always says what you are about to allow.</p>}</header>
-      {!saved && me.data && me.data.slots.used >= me.data.slots.max && <div className="note"><strong>All five slots are in use</strong><p className="small ash">Retire an agent to free one. Requirements for more are TBA. You can still look around here.</p></div>}
+      <header className="page-head"><div className="stack" style={{ gap: 10 }}>{saved && <p><Link className="link" to="/office" viewTransition>Back to my office</Link></p>}<h1>{saved ? saved.agent.name : "Build an agent"}</h1>{guest && <p className="gb-tag">No account needed</p>}</div>
+        {saved ? <Manage s={saved} reload={reload!} /> : guest ? <div className="stack"><p className="lede">Design it here. The draft stays in this browser while you work. Publish it as an unclaimed profile when it is ready, then sign in with email or a wallet to claim it and put it to work.</p><div className="row"><SignIn what="build an agent" small /><span className="small ash">Signing in first saves it to your account instead.</span></div></div> : <p className="lede">Choose what it is for, how it thinks and what it may never do. The agreement beside the form always says what you are about to allow.</p>}</header>
+      {guest && !published && <Road at="built" />}
+      {!guest && !saved && waiting.length > 0 && <div className="note gb-note"><strong>{waiting.length === 1 ? `You published ${waiting[0].name} as a guest` : `You published ${waiting.length} agents as a guest`}</strong><p className="small ash">Claim {waiting.length === 1 ? "it" : "them"} to move {waiting.length === 1 ? "it" : "them"} into your account with every setting you chose.</p><Link className="btn hot sm" to="/claim" viewTransition>Claim now</Link></div>}
+      {!guest && !saved && local && <div className="note gb-note"><strong>Continued from the draft in this browser</strong><p className="small ash">You started it before signing in. Saving it puts it in your account.</p><button type="button" className="btn line sm" onClick={() => { draft.clear(); setC(base); setKeptAt(null); }}>Start over instead</button></div>}
+      {!saved && !guest && me.data && me.data.slots.used >= me.data.slots.max && <div className="note"><strong>All five slots are in use</strong><p className="small ash">Retire an agent to free one. Requirements for more are TBA. You can still look around here.</p></div>}
 
+      {published ? <Published p={published} again={() => { setPublished(null); setC(base); setRef(JSON.stringify(base)); ask(false); setIssues([]); }} /> : <>
       {!saved && <section className="starts" aria-label="Starting points"><p className="flabel">Start from</p><div className="starts-l">{STARTS.map((s) => <button key={s.id} type="button" onClick={() => up({ ...base, ...s.c, name: c.name })}><Sigil kind={s.id} avatar={s.c.avatar} size={44} /><span><strong>{s.name}</strong><span className="small ash">{s.about}</span></span></button>)}</div></section>}
 
       <BillingNote />
@@ -215,7 +238,7 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
             <dl className="ests"><Estimate kind="job" model={c.model} cap={c.budgets.run_micro} label="One job is likely to cost" /><Estimate kind="discovery" model={c.model} cap={Math.max(20_000, Math.round(c.budgets.run_micro / 6))} label="One look at the job board" />{c.schedule.task && <Estimate kind="task" model={c.model} cap={c.budgets.run_micro} label="One recurring task" />}</dl>
           </Part>
 
-          <div className="build-save"><ActionError error={error} /><div className="row"><button className="btn hot" disabled={!!busy || (!!saved && !dirty)}>{busy || (saved ? (dirty ? "Save as a new version" : "Everything is saved") : "Save draft")}</button>{dirty && saved && <button type="button" className="btn line sm" onClick={() => setDiscard(true)}>Discard changes</button>}<span className="small ash" role="status">{busy}</span></div></div>
+          <div className="build-save"><ActionError error={error} /><div className="row"><button className="btn hot" disabled={!!busy || (!!saved && !dirty)}>{busy || (guest ? "Preview and publish" : saved ? (dirty ? "Save as a new version" : "Everything is saved") : "Save draft")}</button>{dirty && saved && <button type="button" className="btn line sm" onClick={() => setDiscard(true)}>Discard changes</button>}<span className="small ash" role="status">{busy || (!saved && keptAt ? `Draft kept in this browser, ${new Date(keptAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : "")}</span></div></div>
         </form>
 
         <aside className="pact" aria-label="The agreement">
@@ -228,11 +251,61 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
         </aside>
       </div>
 
+      </>}
+      {guest && <PublishDialog open={pub} close={() => setPub(false)} c={c} o={o} g={guest} done={(p) => { setPub(false); codes.add({ ...p, code: p.claim_code, name: c.name }); draft.clear(); setKeptAt(null); setPublished({ ...p, name: c.name }); scrollTo({ top: 0, behavior: "smooth" }); }} />}
       {saved && <Bench s={saved} dirty={dirty} errors={errs.length} reload={reload!} />}
       <Dialog open={block.state === "blocked" || discard} onClose={() => { block.reset?.(); setDiscard(false); }} title="Discard your changes?"><p className="ash">What you typed since the last save will be lost.</p><div className="row"><button className="btn risk" onClick={() => { setDiscard(false); if (block.state === "blocked") block.proceed(); else setC(JSON.parse(ref)); }}>Discard changes</button><button className="btn line" onClick={() => { block.reset?.(); setDiscard(false); }}>Keep editing</button></div></Dialog>
     </div>
   );
 }
+/** The last look before a guest profile goes public: the card as New Agents will show it, what stays private, and the CAPTCHA. */
+function PublishDialog({ open, close, c, o, g, done }: { open: boolean; close: () => void; c: Cfg; o: Options; g: GuestConfig; done: (p: { slug: string; claim_code: string; expires_at: string; created_at: string }) => void }) {
+  const f = useId(), { busy, error, run } = useAction();
+  const [ok, setOk] = useState(false), [token, setToken] = useState<string | null>(null), [reset, setReset] = useState(0);
+  const hp = useRef<HTMLInputElement>(null);
+  const card = { name: c.name, purpose: c.purpose, avatar: c.avatar, capabilities: c.capabilities, model_name: o.models.find((m) => m.id === c.model)?.name, stage: "unclaimed", created_at: null, expires_at: new Date(Date.now() + g.ttl_days * 86_400_000).toISOString() };
+  const go = () => run(async (say) => {
+    say("Publishing");
+    try { done(await req("/api/guest/agents", { body: { config: c, captcha: token ?? "", ...(hp.current?.value ? { website: hp.current.value } : {}) } })); }
+    catch (e) { setReset((n) => n + 1); throw e; }
+  });
+  return (
+    <Dialog open={open} onClose={close} title="Publish as an unclaimed profile" wide>
+      <div className="pub">
+        <div className="stack"><p className="flabel">How it will look in New Agents</p><GuestCard g={card} preview /></div>
+        <div className="stack">
+          <ul className="pub-l">
+            <li><strong>Public</strong><span className="small ash">Name, purpose, mark, kinds of work, model and tools.</span></li>
+            <li><strong>Private</strong><span className="small ash">Instructions, budgets, permissions and schedule. They move into your account when you claim it.</span></li>
+            <li><strong>Inactive until claimed</strong><span className="small ash">It cannot run, take jobs, be paid, hold a vault, earn reputation or appear in rankings.</span></li>
+            <li><strong>Removed after {g.ttl_days} days</strong><span className="small ash">Unless you sign in and claim it with the code shown next.</span></li>
+          </ul>
+          {!g.publishing ? <div className="note"><strong>Publishing is not available</strong><p className="small ash">{g.reason} Sign in to save this agent to your account instead. Your draft stays in this browser.</p><SignIn what="save it" small /></div> : <>
+            <label className="opt"><input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /><span><strong>I understand this profile is public and unclaimed</strong><span className="small ash">Profiles with links, contact details, giveaways or claims to be PYRA are refused. Others can report it.</span></span></label>
+            <input ref={hp} className="hp" name="website" tabIndex={-1} autoComplete="off" aria-hidden="true" id={`${f}w`} />
+            {g.captcha && <Captcha siteKey={g.captcha.site_key} onToken={setToken} reset={reset} />}
+            <ActionError error={error} />
+            <div className="row"><button className="btn hot" disabled={!!busy || !ok || !token} onClick={() => void go()}>{busy || `Publish ${c.name}`}</button><button className="btn line" onClick={close}>Keep editing</button></div>
+          </>}
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
+function Published({ p, again }: { p: { slug: string; claim_code: string; expires_at: string; name: string }; again: () => void }) {
+  return (
+    <section className="published" aria-labelledby="pub-h">
+      <div className="stack"><div className="row" style={{ gap: 12 }}><h2 id="pub-h">{p.name} is published</h2><UnclaimedBadge /></div>
+        <p className="ash">It is on New Agents now, marked Unclaimed. Save the claim code, then sign in with email or a wallet to claim it. Claiming is the step that lets it work.</p></div>
+      <Road at="unclaimed" />
+      <ClaimCode code={p.claim_code} name={p.name} />
+      <div className="row"><Link className="btn hot" to="/claim" viewTransition>Sign in and claim it</Link><Link className="btn line" to={`/agents/new/${p.slug}`} viewTransition>See its profile</Link><button className="btn line" onClick={again}>Build another</button></div>
+      <p className="small ash">Removed {new Date(p.expires_at).toLocaleDateString(undefined, { dateStyle: "long" })} unless claimed before then.</p>
+    </section>
+  );
+}
+
 const SECTION: Record<string, string> = { name: "who", purpose: "who", avatar: "who", capabilities: "does", model: "thinks", instructions: "thinks", tools: "tools", permissions: "may", schedule: "when", budgets: "cost", nominal_micro: "cost" };
 const Tick = ({ on, set, t, d }: { on: boolean; set: (v: boolean) => void; t: string; d: string }) => <label className="opt"><input type="checkbox" checked={on} onChange={(e) => set(e.target.checked)} /><span><strong>{t}</strong><span className="small ash">{d}</span></span></label>;
 

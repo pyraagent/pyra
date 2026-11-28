@@ -74,4 +74,6 @@ async function send(text: string) {
 export async function tidy(): Promise<void> {
   await q("DELETE FROM webhook_deliveries WHERE status <> 'queued' AND created_at < now() - interval '30 days'");
   await q("DELETE FROM events WHERE id IN (SELECT id FROM events WHERE type IN ('agent.activity','run.step','tx.queued','tx.pending') AND created_at < now() - interval '60 days' ORDER BY id LIMIT 20000)");
+  // Expired and removed guest profiles. Claimed ones stay: they point at a real agent now.
+  await q("DELETE FROM guest_agents WHERE status <> 'claimed' AND (expires_at < now() OR status = 'removed')");
 }

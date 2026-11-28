@@ -7,7 +7,7 @@ import { createServer } from "node:http";
 import setup from "./global-setup.js";
 
 const stop = await setup();
-Object.assign(process.env, JSON.parse(readFileSync(new URL("./.env.test.json", import.meta.url), "utf8")), { CORS_ORIGINS: "http://localhost:5174", PORT: "8790", PUBLIC_RPC_URL: "http://127.0.0.1:8599", HOUSE_OWNER_DID: "did:privy:house", DAILY_PAYOUTS: "true",
+Object.assign(process.env, JSON.parse(readFileSync(new URL("./.env.test.json", import.meta.url), "utf8")), { CORS_ORIGINS: "http://localhost:5174", PORT: "8790", PUBLIC_RPC_URL: "http://127.0.0.1:8599", HOUSE_OWNER_DID: "did:privy:house", DAILY_PAYOUTS: "true", GUEST_PER_HOUR: "50", GUEST_PER_DAY: "200",
   // BILLING=1 runs the same stack with AI billing on, paid to an address nobody holds a key for.
   ...(process.env.BILLING ? { AI_BILLING_TREASURY: "0x00000000000000000000000000000000000a1b11", AI_FREE_TESTS: "2" } : {}) });
 
@@ -20,7 +20,7 @@ const { attachWs, createApp } = await import("../src/server.js");
 const { startWorker } = await import("../src/worker.js");
 
 const chain = { ...network.chain, rpcUrls: { default: { http: [process.env.RPC_URL!] } } };
-const tc = createTestClient({ chain, mode: "anvil", transport: http(), cacheTime: 0 }).extend(publicActions);
+const tc = createTestClient({ chain, mode: "anvil", transport: http(undefined, { timeout: 60_000 }), cacheTime: 0 }).extend(publicActions);
 await migrate();
 const server = createServer(createApp());
 attachWs(server);
@@ -94,16 +94,20 @@ async function create(): Promise<`0x${string}`> {
   await tc.impersonateAccount({ address: UNIV4.poolManager });
   for (let i = 0; i < 5; i++) {
     await tc.setBalance({ address: UNIV4.poolManager, value: 10n ** 18n });
-    const hash = await (tc.request({ method: "eth_sendTransaction", params: [{ from: UNIV4.poolManager, to: USDG, gas: "0x493e0", data: `0xa9059cbb${a.slice(2).padStart(64, "0")}${(100_000_000).toString(16).padStart(64, "0")}` }] } as any) as Promise<`0x${string}`>);
-    const r = await tc.waitForTransactionReceipt({ hash });
-    if (r.status === "success") return pk;
+    // The fork fetches a new address's state from the public testnet, which can be slow. A timed-out send is tried again.
+    try {
+      const hash = await (tc.request({ method: "eth_sendTransaction", params: [{ from: UNIV4.poolManager, to: USDG, gas: "0x493e0", data: `0xa9059cbb${a.slice(2).padStart(64, "0")}${(100_000_000).toString(16).padStart(64, "0")}` }] } as any, { retryCount: 0 }) as Promise<`0x${string}`>);
+      const r = await tc.waitForTransactionReceipt({ hash, timeout: 60_000 });
+      if (r.status === "success") return pk;
+    } catch (e) { console.error("[stack] funding a test wallet:", (e as Error).message.split("\n")[0]); }
   }
   throw new Error("could not fund the test wallet");
 }
 // One at a time: every wallet is funded from the same impersonated account.
 function walletFor(did: string) {
   let w = wallets.get(did);
-  if (!w) { w = queue.then(create, create); queue = w.catch(() => {}); wallets.set(did, w); }
+  // A wallet that could not be funded is forgotten, so the next sign-in tries again instead of failing for good.
+  if (!w) { w = queue.then(create, create); queue = w.catch(() => {}); wallets.set(did, w); w.catch(() => wallets.delete(did)); }
   return w;
 }
 const { scenario } = await import("./scenario.js");

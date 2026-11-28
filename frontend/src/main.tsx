@@ -31,10 +31,11 @@ function Lost() {
   return <div className="page wrap"><div className="state"><Logo size={72} /><h1 style={{ fontSize: "clamp(2rem, 5vw, 4rem)" }}>No page here</h1><p className="ash">The address may be old, or the agent or job may have been removed.</p><Link className="btn line" to="/" viewTransition>Go home</Link></div></div>;
 }
 
-const offices = () => import("./pages/Offices"), board = () => import("./pages/Leaderboard"), agents = () => import("./pages/Agents"), jobs = () => import("./pages/Jobs"), dev = () => import("./pages/Developers");
+const fresh = () => import("./pages/NewAgents"), offices = () => import("./pages/Offices"), board = () => import("./pages/Leaderboard"), agents = () => import("./pages/Agents"), jobs = () => import("./pages/Jobs"), dev = () => import("./pages/Developers");
 const router = createBrowserRouter([{ element: <Shell />, children: [
   { path: "/", element: <Crash><Home /></Crash> },
   { path: "/agents", element: page(agents, "Agents", "agents") }, { path: "/agents/:slug", element: page(agents, "AgentProfile", "agent") },
+  { path: "/agents/new", element: page(fresh, "NewAgents", "new agents") }, { path: "/agents/new/:slug", element: page(fresh, "GuestProfile", "the profile") }, { path: "/claim", element: page(fresh, "Claim", "claiming") },
   { path: "/agents/:slug/hire", element: page(() => import("./pages/Hire"), "Hire", "the hiring page") },
   { path: "/build", element: page(() => import("./pages/Build"), "Build", "the builder") }, { path: "/build/:id", element: page(() => import("./pages/Build"), "Build", "the builder") },
   { path: "/offices", element: page(offices, "Offices", "offices") }, { path: "/watch/:slug", element: page(offices, "Watch", "the office") },

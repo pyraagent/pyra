@@ -95,6 +95,18 @@ const Env = z.object({
   DAILY_PAYOUTS: bool,
   /** Whose results this server proposes. "own" is for when another server with the same key keeps the records of an epoch: one that has none would declare that nobody won. */
   SCORE_EPOCHS: z.enum(["all", "own", "none"]).default("all"),
+  /** Guest publishing. Off unless both Cloudflare Turnstile keys are set, so profiles are never published without a CAPTCHA. */
+  TURNSTILE_SITE_KEY: opt,
+  TURNSTILE_SECRET: opt,
+  GUEST_PUBLISHING: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  /** Days an unclaimed profile stays up before it is deleted. */
+  GUEST_TTL_DAYS: z.coerce.number().int().min(1).max(60).default(14),
+  /** Profiles one address may publish an hour and a day, and everyone together a day. */
+  GUEST_PER_HOUR: z.coerce.number().int().min(1).max(100).default(3),
+  GUEST_PER_DAY: z.coerce.number().int().min(1).max(500).default(6),
+  GUEST_DAILY_MAX: z.coerce.number().int().min(1).max(10_000).default(200),
+  /** Keys the hash of a publisher's address. Without it a random key is made at start, and limits restart with the server. */
+  GUEST_SALT: opt,
 });
 
 const parsed = Env.safeParse(process.env);
@@ -108,6 +120,7 @@ if (env.ACCELERATED_DISPUTE_SECONDS !== undefined && env.PYRA_NETWORK !== "testn
 /** What the prize pool has to answer before this server opens, proposes or finalizes anything on it. */
 export const DISPUTE_SECONDS = env.ACCELERATED_DISPUTE_SECONDS ?? 172_800;
 if (env.WEBHOOK_ALLOW_LOCAL && env.NODE_ENV !== "test") throw new Error("WEBHOOK_ALLOW_LOCAL is for tests only");
+if ((env.TURNSTILE_SECRET === "test-only" || env.TURNSTILE_SITE_KEY === "test-only") && env.NODE_ENV !== "test") throw new Error("The test-only CAPTCHA is for tests only");
 
 export const NETWORKS = {
   testnet: {

@@ -71,6 +71,8 @@ export default async function setup() {
     AI_BILLING_TREASURY: "",
     // Nothing set in the live .env may reach a test.
     ACCELERATED_DISPUTE_SECONDS: "", TX_GAS_CAPS: "", AI_TOTAL_CAP_MICRO: "", AI_CAP_FILE: "", SCORE_EPOCHS: "all", PLATFORM_DAILY_AI_MICRO: "10000000", AI_MARKUP_BPS: "0", AI_SETTLE_MICRO: "50000", AI_FREE_TESTS: "5", PRIVY_APP_SECRET: "",
+    // Guest publishing with the test-only CAPTCHA, which the server refuses outside tests.
+    TURNSTILE_SITE_KEY: "test-only", TURNSTILE_SECRET: "test-only", GUEST_SALT: "test-salt",
   }));
   return async () => {
     anvil.kill();
