@@ -143,6 +143,8 @@ describe("transactions", () => {
   });
   it("tries a failed result again later, a limited number of times", async () => {
     const now = (await tc.getBlock()).timestamp;
+    // Pin the block, or a slow runner mines it more than 5 s after the last one and createEpoch reverts with BadParams.
+    await tc.setNextBlockTimestamp({ timestamp: now + 1n });
     await send(coordinator as any, { address: C.prizePool, abi: parseAbi(["function createEpoch(uint64,uint64,bytes32)"]), functionName: "createEpoch", args: [now - 100n, now + 5n, RULES_HASH] });
     await index();
     const e = (await one("SELECT * FROM epochs ORDER BY id DESC LIMIT 1"))!;
