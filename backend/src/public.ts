@@ -5,7 +5,8 @@ import type { PyraEvent } from "./events.js";
  * Everything a stranger may see. Public routes build their answers from these, so a new column stays private
  * until someone adds it here on purpose.
  */
-export const AGENT_PUBLIC = `a.id, a.slug, a.name, a.archetype, a.capabilities, a.kind, a.role, a.house, a.status, a.bio, a.avatar, a.vault_address, a.nominal_micro, a.trading_enabled, a.created_at,
+export const AGENT_PUBLIC = `a.id, a.slug, a.name, a.archetype, a.capabilities, a.kind, a.role, a.house, a.status, a.bio, a.avatar,
+  CASE WHEN a.show_vault THEN a.vault_address END AS vault_address, a.vault_address IS NOT NULL AS has_vault, a.nominal_micro, a.trading_enabled, a.created_at, a.tagline, a.specialties, a.availability,
   jsonb_build_object('state', a.activity->>'state', 'since', a.activity->>'since', 'reported', a.activity->'reported') AS activity`;
 
 /** A private job is a real job, so it is counted. Its title, text and client are not shown. */

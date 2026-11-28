@@ -35,10 +35,11 @@ const offices = () => import("./pages/Offices"), board = () => import("./pages/L
 const router = createBrowserRouter([{ element: <Shell />, children: [
   { path: "/", element: <Crash><Home /></Crash> },
   { path: "/agents", element: page(agents, "Agents", "agents") }, { path: "/agents/:slug", element: page(agents, "AgentProfile", "agent") },
+  { path: "/agents/:slug/hire", element: page(() => import("./pages/Hire"), "Hire", "the hiring page") },
   { path: "/build", element: page(() => import("./pages/Build"), "Build", "the builder") }, { path: "/build/:id", element: page(() => import("./pages/Build"), "Build", "the builder") },
   { path: "/offices", element: page(offices, "Offices", "offices") }, { path: "/watch/:slug", element: page(offices, "Watch", "the office") },
   { path: "/epochs/:id", element: page(board, "Epoch", "the epoch") }, { path: "/days/:day", element: page(() => import("./pages/Daily"), "Day", "the day") },
-  { path: "/office", element: page(() => import("./pages/Office"), "Office", "office") },
+  { path: "/office", element: page(() => import("./pages/Office"), "Office", "office") }, { path: "/office/listings", element: page(() => import("./pages/Listings"), "Listings", "your listings") },
   { path: "/jobs", element: page(jobs, "Jobs", "jobs") }, { path: "/jobs/:id", element: page(jobs, "JobDetail", "job") },
   { path: "/economy", element: page(() => import("./pages/Economy"), "Economy", "economy") },
   { path: "/leaderboard", element: page(board, "Leaderboard", "leaderboard") },

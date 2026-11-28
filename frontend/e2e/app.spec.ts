@@ -194,9 +194,9 @@ test("limits, payee, settings, retire, challenges and filters all do what they s
   await page.getByRole("button", { name: "Hold the feed" }).click();
   await expect(page.getByRole("button", { name: /^Resume/ })).toBeVisible();
   await page.goto("/agents");
-  await page.getByRole("tab", { name: "Market" }).click();
-  await expect(page.locator(".roll-n", { hasText: "OWA" })).toHaveCount(0);
-  await page.locator(".roll-row", { hasText: "Grate" }).click();
+  await page.getByRole("button", { name: /^Market/ }).click();
+  await expect(page.locator(".ac-name", { hasText: "OWA" })).toHaveCount(0);
+  await page.locator(".ac", { hasText: "Grate" }).first().locator(".ac-name").click();
   await page.getByRole("tab", { name: "Money" }).click();
   await expect(page.getByRole("heading", { name: "Ledger" })).toBeVisible();
   await page.goto("/leaderboard?period=all");

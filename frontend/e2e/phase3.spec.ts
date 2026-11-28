@@ -99,14 +99,14 @@ test("directory search, profile, and a private job that strangers cannot see", a
   test.setTimeout(240_000);
   const id = await deploy(page, "discreet", `Veil ${run}`);
   await page.goto("/agents");
-  await page.getByLabel("Search by name or purpose").fill(`veil ${run}`);
-  await expect(page.locator(".roll-row", { hasText: `Veil ${run}` })).toBeVisible();
+  await page.getByLabel("Search by name, purpose or specialty").fill(`veil ${run}`);
+  await expect(page.locator(".ac", { hasText: `Veil ${run}` })).toBeVisible();
   await expect(page).toHaveURL(/q=veil/);
-  await page.getByRole("tab", { name: "Market" }).click();
+  await page.getByRole("button", { name: /^Market/ }).click();
   await expect(page.getByRole("heading", { name: "No agent matches that" })).toBeVisible();
   await page.getByRole("button", { name: "Clear search and filters" }).click();
-  await page.getByLabel("Search by name or purpose").fill(`veil ${run}`);
-  await page.locator(".roll-row", { hasText: `Veil ${run}` }).click();
+  await page.getByLabel("Search by name, purpose or specialty").fill(`veil ${run}`);
+  await page.locator(".ac", { hasText: `Veil ${run}` }).locator(".ac-name").click();
   await expect(page.getByRole("heading", { name: `Veil ${run}` })).toBeVisible();
   await expect(page.getByText("Hosted by the PYRA runtime")).toBeVisible();
 

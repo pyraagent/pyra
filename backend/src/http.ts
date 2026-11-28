@@ -15,6 +15,8 @@ export const text = (v: unknown, max = 80) => (typeof v === "string" ? v.trim().
 export const like = (s: string) => `%${s.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
 
 const kept = new Map<string, { at: number; v: Promise<any> }>();
+/** Drops a remembered answer, after a write its owner should see at once. */
+export const forget = (key: string) => { kept.delete(key); };
 /** One answer for everyone who asks within a moment. For public pages whose numbers cost many reads. Never for anything that decides. */
 export function recent<T>(key: string, ms: number, fn: () => Promise<T>): Promise<T> {
   const hit = kept.get(key);

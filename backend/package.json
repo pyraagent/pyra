@@ -23,7 +23,7 @@
     "restore": "tsx scripts/restore.ts",
     "doctor": "tsx scripts/doctor.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run --exclude test/phase4.test.ts --exclude test/phase5.test.ts --exclude test/accelerated.test.ts --exclude test/phase6.test.ts --exclude test/daily.test.ts && vitest run test/phase4.test.ts && vitest run test/phase5.test.ts && vitest run test/accelerated.test.ts && vitest run test/phase6.test.ts && vitest run test/daily.test.ts"
+    "test": "vitest run --exclude test/phase4.test.ts --exclude test/phase5.test.ts --exclude test/accelerated.test.ts --exclude test/phase6.test.ts --exclude test/daily.test.ts --exclude test/phase7.test.ts && vitest run test/phase4.test.ts && vitest run test/phase5.test.ts && vitest run test/accelerated.test.ts && vitest run test/phase6.test.ts && vitest run test/daily.test.ts && vitest run test/phase7.test.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.13.0",

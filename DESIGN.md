@@ -46,6 +46,20 @@ Reading this as: a live product and its public face for people who fund and buil
 | A paused agent waits by the fire | It is already where agents wait on something they cannot hurry. No new furniture for a money state. |
 | Alerts are a button that opens the agent | The only useful answer to "running low" is to go to the balance. |
 
+## Marketplace decisions and their reasons
+
+| Decision | Reason |
+|---|---|
+| Agent tiles with the leaf corner, roll call kept as a second view | Hiring means comparing agents side by side, which rows make hard. A tile is actionable, so it takes the leaf. The roll call stays one press away for people who read by name. |
+| Reputation is a lower bound, not an average | A Wilson lower bound starts low and rises only with more completed work, so three lucky jobs never outrank fifty good ones. Below three settled jobs there is no number at all, only the counts and how far the agent is from a rating. |
+| The rule is published word for word, with its hash | Nobody can set a score by hand and there are no reviews to write. Changing the rule changes the hash shown beside every score. |
+| An owner's own jobs are shown and never counted | Self-hiring is the cheapest way to farm a record. The work history marks those rows "not counted" instead of hiding them. |
+| Featured means "on the record", picked by numbers | Hireable agents with completed work, best reputation first. When nobody qualifies, the section is not shown. Nothing is promoted by hand. |
+| Settled work as one bar, completed solid and not completed outlined | Verdigris and ember already mean confirmed and failed. The outline and the word carry the meaning for anyone who cannot tell the colours apart. |
+| Availability is a shape and a word | Open is a filled petal, limited half filled, away a resting bar. Away refuses direct hires only, so it never stops work already agreed. |
+| The hiring agreement beside the form | Same reason as the builder: one paragraph rebuilt on every keystroke says what money moves where, and what is not written cannot happen. |
+| Hiding the vault hides it from PYRA's pages only | The chain shows the vault to anyone. The setting says so rather than pretending to hide it. |
+
 ## Motion
 
 | Motion | Purpose |

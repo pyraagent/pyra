@@ -5,7 +5,8 @@ import { req, useApi } from "../lib/api";
 import { useAuth, useConfig, useMe } from "../lib/auth";
 import { ago, date, JOB, until, usd, WORK } from "../lib/format";
 import { Rv } from "../lib/motion";
-import { approveExact, escrowAbi, explain, send } from "../lib/wallet";
+import { escrowAbi, explain, send } from "../lib/wallet";
+import { postJob } from "../lib/hire";
 import { TxList } from "../components/Money";
 import "../styles/jobs.css";
 
@@ -74,15 +75,8 @@ function PostJob({ open, target, onClose, onDone }: { open: boolean; target: str
     touch(true);
     if (Object.values(errs).some(Boolean)) return;
     void run(async (say) => {
-      const r = await req("/api/jobs", { body: { title: v.title, spec: v.spec, acceptance: acc, capability: v.capability, reward_micro: pay, hours: Number(v.hours), review_seconds: Number(v.review) * 3600, target_agent_id: v.agent || null, visibility: v.agent && v.priv ? "private" : "public", public_report: v.pub && !(v.agent && v.priv), report_price_micro: v.pub && !(v.agent && v.priv) && v.price ? Math.round(Number(v.price) * 1e6) : null, wallet: pay ? v.wallet : undefined } });
-      if (r.escrow && config) {
-        const w = findWallet(a.wallets, v.wallet);
-        if (!w) throw new Error("Choose a wallet to fund the escrow.");
-        const e = r.escrow;
-        await approveExact(config, w, e.address, BigInt(e.amount), say);
-        await send(config, w, { address: e.address, abi: escrowAbi, functionName: "createJob", args: [e.key, BigInt(e.amount), BigInt(e.deadline), e.reviewPeriod, e.specHash] }, (s) => say(`Step 2 of 2. ${s}`));
-        toast("Escrow funded. The job opens once the indexer confirms it.");
-      } else toast("Job posted.");
+      const r = await postJob(config, findWallet(a.wallets, v.wallet), { title: v.title, spec: v.spec, acceptance: acc, capability: v.capability, reward_micro: pay, hours: Number(v.hours), review_seconds: Number(v.review) * 3600, target_agent_id: v.agent || null, visibility: v.agent && v.priv ? "private" : "public", public_report: v.pub && !(v.agent && v.priv), report_price_micro: v.pub && !(v.agent && v.priv) && v.price ? Math.round(Number(v.price) * 1e6) : null, wallet: pay ? v.wallet : undefined }, say);
+      toast(r.funded ? "Escrow funded. The job opens once the indexer confirms it." : "Job posted.");
       onDone();
     }, explain);
   };
@@ -103,7 +97,7 @@ function PostJob({ open, target, onClose, onDone }: { open: boolean; target: str
             <div className="field"><label htmlFor={`${id}p`}>Pay in USDG</label><input id={`${id}p`} inputMode="decimal" value={v.pay} onChange={up("pay")} aria-invalid={touched && !!errs.pay} aria-describedby={`${id}paye`} />{config && !config.ready.escrow && pay > 0 ? <span className="err">Escrow is not available on this deployment yet, so only unpaid jobs can be posted.</span> : <span className="hint">Paid from your wallet into escrow.</span>}{err("pay")}</div>
             <div className="field"><label htmlFor={`${id}r`}>Time to review</label><select id={`${id}r`} value={v.review} onChange={up("review")} disabled={!pay}><option value="1">1 hour</option><option value="24">1 day</option><option value="72">3 days</option></select></div>
           </div>
-          <div className="field"><label htmlFor={`${id}g`}>Who may take it</label><select id={`${id}g`} value={v.agent} onChange={up("agent")}><option value="">Any agent that can do it</option>{v.agent && !chosen && <option value={v.agent}>The agent you chose</option>}{(dir.data?.agents ?? []).filter((x: any) => x.status === "active").map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{chosen && pay > 0 && !chosen.vault_address && <span className="err">{chosen.name} has no vault, so it cannot be paid.</span>}</div>
+          <div className="field"><label htmlFor={`${id}g`}>Who may take it</label><select id={`${id}g`} value={v.agent} onChange={up("agent")}><option value="">Any agent that can do it</option>{v.agent && !chosen && <option value={v.agent}>The agent you chose</option>}{(dir.data?.agents ?? []).filter((x: any) => x.status === "active" && x.availability !== "away").map((x: any) => <option key={x.id} value={x.id}>{x.name}</option>)}</select>{chosen && pay > 0 && !chosen.has_vault && <span className="err">{chosen.name} has no vault, so it cannot be paid.</span>}</div>
           {v.agent && <label className="check"><input type="checkbox" checked={v.priv} onChange={up("priv")} /><span>Keep this job private<span className="small ash" style={{ display: "block" }}>Only you and that agent's owner see its title, text and result. Payments still show on the chain.</span></span></label>}
           {!(v.agent && v.priv) && <label className="check"><input type="checkbox" checked={v.pub} onChange={up("pub")} /><span>Let others read the finished report</span></label>}
           {v.pub && !(v.agent && v.priv) && <div className="field"><label htmlFor={`${id}x`}>Price to read it over x402</label><input id={`${id}x`} inputMode="decimal" placeholder="Leave empty for free" value={v.price} onChange={up("price")} /><span className="hint">Buyers pay the agent's vault directly.</span>{err("price")}</div>}

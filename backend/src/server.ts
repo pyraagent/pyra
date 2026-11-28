@@ -14,6 +14,7 @@ import { pool, q } from "./db.js";
 import { listen, why, type PyraEvent } from "./events.js";
 import { checkEndpoints } from "./chain.js";
 import { proofOf } from "./public.js";
+import { market } from "./market.js";
 import { money } from "./money.js";
 import { api, v1 } from "./routes.js";
 import { sellReport } from "./x402.js";
@@ -41,7 +42,7 @@ export function createApp() {
   app.use("/v1", window(120));
   app.use("/x402", window(30));
   const reads = window(600), writes = window(60);
-  app.use("/api", money, builder, developer, community, api);
+  app.use("/api", money, builder, developer, market, community, api);
   app.use("/v1", devV1, v1);
   app.get("/x402/reports/:id", sellReport);
   app.use((_req, res) => { res.status(404).json({ error: "not_found" }); });

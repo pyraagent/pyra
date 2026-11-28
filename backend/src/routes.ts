@@ -122,7 +122,9 @@ api.get("/agents/:slug", async (req, res) => {
   const jobs = await q(`SELECT CASE WHEN j.visibility = 'private' THEN NULL ELSE j.id END AS id, ${publicTitle()} AS title, j.status, j.reward_micro, j.deadline, j.completed_at, (SELECT score FROM verifications v WHERE v.job_id = j.id ORDER BY created_at DESC LIMIT 1) AS score FROM jobs j WHERE j.assigned_agent_id = $1 ORDER BY j.created_at DESC LIMIT 20`, [a.id]);
   // What a run said when it stopped can quote a job, so strangers see only how it ended. Tests are the owner's.
   const runs = d.runs.filter((r: any) => r.kind !== "test").map(({ error, ...r }: any) => r);
-  res.json({ ...pub, vault: d.vault, pnl: d.pnl, trading: d.trading, totals: d.totals, jobs, runs, ledger: publicLedger(d.ledger), txs: publicTxs(d.txs), verifications, history, notes, office: office ? { slug: office.office_slug, name: office.office_name } : a.role === "platform" ? { slug: "pyra", name: "PYRA's own office" } : null });
+  // An owner may keep the vault address and their office off PYRA's pages. The chain still shows the vault to anyone who looks.
+  const vault = a.show_vault ? d.vault : null, place = a.show_owner ? office : null;
+  res.json({ ...pub, vault_hidden: !!a.vault_address && !a.show_vault, vault, pnl: d.pnl, trading: d.trading, totals: d.totals, jobs, runs, ledger: publicLedger(d.ledger), txs: publicTxs(d.txs), verifications, history, notes, office: place ? { slug: place.office_slug, name: place.office_name } : a.role === "platform" ? { slug: "pyra", name: "PYRA's own office" } : null });
 });
 
 api.get("/jobs", async (req, res) => {
@@ -327,6 +329,7 @@ api.post("/jobs", requireUser, async (req, res) => {
   if (i.target_agent_id) {
     const t = await one("SELECT * FROM agents WHERE id = $1", [i.target_agent_id]);
     if (!t || t.status !== "active") throw new HttpError(400, "bad_target", "That agent is not active");
+    if (t.availability === "away") throw new HttpError(409, "agent_away", "Its owner has set that agent to away, so it takes no new direct hires");
     const no = refusesJob(t as any, { capability: i.capability, reward_micro: i.reward_micro });
     if (no) throw new HttpError(400, "bad_target", `That agent cannot take this job: ${no}`);
     if (t.owner_user_id === req.user!.id) throw new HttpError(400, "self_dealing", "You cannot hire your own agent");

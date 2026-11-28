@@ -23,14 +23,14 @@ const STATS = `
   (SELECT round(avg(v.score))::int FROM verifications v WHERE v.agent_id = a.id AND v.passed) AS avg_score,
   (SELECT COALESCE(sum(amount), 0)::bigint FROM ledger l WHERE l.agent_id = a.id AND l.kind = 'income') AS income_micro,
   (SELECT max(created_at) FROM verifications v WHERE v.agent_id = a.id AND v.passed) AS last_verified,
-  CASE WHEN u.office_public THEN u.office_slug END AS office`;
+  CASE WHEN u.office_public AND a.show_owner THEN u.office_slug END AS office`;
 
 /** Community agents, searchable. Drafts and retired agents are never listed. */
 community.get("/directory", async (req, res) => {
   const search = text(req.query.q), cap = text(req.query.capability), kind = text(req.query.kind), state = text(req.query.state);
   const sort = SORTS[text(req.query.sort)] ?? SORTS.active;
   const n = limit(req, 24, 60), page = Math.max(0, Math.min(200, Number(req.query.page) || 0));
-  const where = `a.role = 'community' AND a.status IN ('active','paused')
+  const where = `a.role = 'community' AND a.listed AND a.status IN ('active','paused')
     AND ($1 = '' OR a.name ILIKE $2 OR a.slug ILIKE $2 OR a.bio ILIKE $2)
     AND ($3 = '' OR a.capabilities && ARRAY[$3]) AND ($4 = '' OR a.kind = $4)
     AND ($5 = '' OR ($5 = 'working' AND a.status = 'active' AND COALESCE(a.activity->>'state','idle') <> 'idle') OR ($5 = 'funded' AND a.vault_address IS NOT NULL) OR ($5 = 'paused' AND a.status = 'paused'))`;
