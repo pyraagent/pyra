@@ -9,27 +9,27 @@
 .ub:not(.unclaimed)::before { background: currentColor; }
 
 /* ---- the road from draft to working agent */
-.road { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); counter-reset: road; margin-block: clamp(6px, 1vw, 12px) clamp(22px, 3vw, 40px); }
-.road li { position: relative; display: grid; align-content: start; gap: 10px; padding-right: 14px; min-width: 0; }
-.road li::before { content: ""; position: absolute; top: 7px; left: 16px; right: 0; height: 2px; background: var(--line); }
-.road li:last-child::before { display: none; }
-.road li[data-state="done"]::before { background: var(--flame); }
+.groad { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); counter-reset: road; margin-block: clamp(6px, 1vw, 12px) clamp(22px, 3vw, 40px); }
+.groad li { position: relative; display: grid; align-content: start; gap: 10px; padding-right: 14px; min-width: 0; }
+.groad li::before { content: ""; position: absolute; top: 7px; left: 16px; right: 0; height: 2px; background: var(--line); }
+.groad li:last-child::before { display: none; }
+.groad li[data-state="done"]::before { background: var(--flame); }
 .road-dot { position: relative; z-index: 1; width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--line-strong); background: var(--coal); }
-.road li[data-state="done"] .road-dot { background: var(--flame); border-color: var(--flame); }
-.road li[data-state="now"] .road-dot { border-color: var(--flame); box-shadow: 0 0 0 4px rgba(255, 203, 48, 0.16); }
-.road li[data-state="now"] .road-dot::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--flame); }
+.groad li[data-state="done"] .road-dot { background: var(--flame); border-color: var(--flame); }
+.groad li[data-state="now"] .road-dot { border-color: var(--flame); box-shadow: 0 0 0 4px rgba(255, 203, 48, 0.16); }
+.groad li[data-state="now"] .road-dot::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--flame); }
 .road-t { display: grid; gap: 3px; }
 .road-t strong { font-size: 0.98rem; font-weight: 640; }
-.road li[data-state="next"] .road-t strong { color: var(--ash); }
+.groad li[data-state="next"] .road-t strong { color: var(--ash); }
 .road-c { display: grid; gap: 8px; }
 .road-c ol { display: flex; gap: 5px; }
 .road-c li { flex: 1; height: 4px; border-radius: 2px; background: var(--line); }
 .road-c li[data-state="done"] { background: var(--flame); }
 .road-c li[data-state="now"] { background: repeating-linear-gradient(90deg, var(--flame) 0 5px, transparent 5px 8px); }
 @media (max-width: 760px) {
-  .road { grid-template-columns: 1fr; gap: 0; }
-  .road li { grid-template-columns: 16px minmax(0, 1fr); gap: 14px; padding: 0 0 18px; }
-  .road li::before { top: 16px; bottom: 0; left: 7px; right: auto; width: 2px; height: auto; }
+  .groad { grid-template-columns: 1fr; gap: 0; }
+  .groad li { grid-template-columns: 16px minmax(0, 1fr); gap: 14px; padding: 0 0 18px; }
+  .groad li::before { top: 16px; bottom: 0; left: 7px; right: auto; width: 2px; height: auto; }
 }
 
 /* ---- guest cards */
@@ -67,13 +67,13 @@
 .pub-l li { display: grid; gap: 2px; padding-left: 16px; border-left: 2px solid var(--line-strong); }
 .pub-l li:nth-child(3) { border-left-color: var(--flame); }
 .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
-.cap { min-height: 72px; }
-.cap-test { border: 1px dashed var(--line-strong); padding-inline: 12px; }
+.gcap { min-height: 72px; }
+.gcap-test { border: 1px dashed var(--line-strong); padding-inline: 12px; }
 @media (max-width: 760px) { .pub { grid-template-columns: 1fr; } }
 
 .published { display: grid; gap: clamp(18px, 2.4vw, 26px); padding: clamp(22px, 3vw, 40px); margin-bottom: clamp(30px, 5vw, 60px); background: var(--char); border: 1px solid var(--flame); border-radius: 2px 28px 2px 28px; }
 .published h2 { font-size: clamp(1.8rem, 4vw, 3rem); font-weight: 700; font-stretch: 118%; letter-spacing: -0.03em; line-height: 1; overflow-wrap: anywhere; }
-.published .road { margin-block: 4px; }
+.published .groad { margin-block: 4px; }
 .cc { display: grid; gap: 8px; padding: 18px; background: var(--coal); border: 1px dashed var(--flame); border-radius: 2px; }
 .cc-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 10px; align-items: center; }
 .cc-code { width: 100%; min-height: 44px; padding: 10px 12px; background: var(--char); border: 1px solid var(--line-strong); border-radius: 2px; color: var(--flame); font-size: 0.86rem; overflow: hidden; text-overflow: ellipsis; }

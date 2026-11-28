@@ -29,7 +29,7 @@ export function Road({ at, compact }: { at: Stage | "built"; compact?: boolean }
     </div>
   );
   return (
-    <ol className={`road${compact ? " compact" : ""}`} aria-label={`Activation: step ${n + 1} of ${ROAD.length}, ${ROAD[n].label}`}>
+    <ol className={`groad${compact ? " compact" : ""}`} aria-label={`Activation: step ${n + 1} of ${ROAD.length}, ${ROAD[n].label}`}>
       {ROAD.map((r, i) => (
         <li key={r.id} data-state={i < n ? "done" : i === n ? "now" : "next"}>
           <span className="road-dot" aria-hidden="true" />
@@ -111,6 +111,6 @@ export function Captcha({ siteKey, onToken, reset }: { siteKey: string; onToken:
     return () => { gone = true; if (wid.current) ts()?.remove(wid.current); wid.current = null; };
   }, [siteKey]);
   useEffect(() => { if (reset && wid.current) ts()?.reset(wid.current); if (reset) { tick(false); onToken(null); } }, [reset]);
-  if (siteKey === "test-only") return <label className="opt cap-test"><input type="checkbox" checked={ticked} onChange={(e) => { tick(e.target.checked); onToken(e.target.checked ? "test-pass" : null); }} /><span><strong>I am a person</strong><span className="small ash">Test CAPTCHA. Only a test server uses this.</span></span></label>;
-  return <div className="cap"><div ref={box} />{error && <p className="small down" role="alert">{error}</p>}</div>;
+  if (siteKey === "test-only") return <label className="opt gcap-test"><input type="checkbox" checked={ticked} onChange={(e) => { tick(e.target.checked); onToken(e.target.checked ? "test-pass" : null); }} /><span><strong>I am a person</strong><span className="small ash">Test CAPTCHA. Only a test server uses this.</span></span></label>;
+  return <div className="gcap"><div ref={box} />{error && <p className="small down" role="alert">{error}</p>}</div>;
 }

@@ -44,7 +44,7 @@ test("a visitor builds, publishes, signs in, claims, deploys and funds an agent"
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue(name);
   const code = await publish(page, name);
   expect(code).toMatch(/^pyra_claim_[A-Za-z0-9_-]{43}$/);
-  await expect(page.locator(".published .road li[data-state='now']")).toContainText("Published");
+  await expect(page.locator(".published .groad li[data-state='now']")).toContainText("Published");
 
   // New Agents shows it as unclaimed; the marketplace proper does not list it and nothing can hire it.
   await page.goto("/agents");
@@ -140,6 +140,8 @@ for (const [w, h, tag] of [[1440, 900, "desktop"], [390, 844, "mobile"]] as cons
     await page.addInitScript(() => sessionStorage.setItem("pyra.lit", "1"));
     const out = `../docs/guest-builder/${tag}`;
     const name = `Wren ${tag} ${run}`.slice(0, 32);
+    // Home first: its stylesheet stays loaded, and its global class names must not reach the guest pages.
+    await page.goto("/");
     await buildAsGuest(page, name);
     await page.screenshot({ path: `${out}-1-builder.png` });
     await page.getByRole("button", { name: "Preview and publish" }).click();
