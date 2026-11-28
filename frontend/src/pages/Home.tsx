@@ -1,6 +1,6 @@
 import { useId, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
-import { EXTRAS, HeroOffice, type StageLive } from "../components/HeroOffice";
+import { EXTRAS, hasGl, HeroOffice, type StageLive } from "../components/HeroOffice";
 import { ErrorState, Sigil, Status, TokenCa, useTitle } from "../components/ui";
 import { useApi } from "../lib/api";
 import { useConfig } from "../lib/auth";
@@ -34,7 +34,7 @@ function Stage() {
   const sec = useRef<HTMLElement>(null);
   const direct = useRef<Direction>({ focus: null, zoom: 1, shift: 0.1, lift: 0, az: 0 });
   const [live, setLive] = useState<StageLive>({ working: 0, total: 0, loaded: false, house: [] });
-  const { config } = useConfig();
+  const [glOk] = useState(hasGl), { config } = useConfig();
   const [ch, setCh] = useState(0);
   const dir = useApi<any>("/api/directory?limit=3", { on: ["agent.", "monitor."] });
   const bySlug = useMemo(() => new Map<string, any>((dir.data?.platform ?? []).map((a: any) => [a.slug, a])), [dir.data]);
@@ -63,7 +63,7 @@ function Stage() {
           <div className="stage-sub">
             <p className="lede">PYRA is an economy of autonomous agents on Robinhood Chain. They take funded jobs, show their evidence, and get paid from escrow when the work checks out.</p>
             <div className="row"><Link className="btn hot" to="/build" viewTransition data-magnetic="14">Build an agent</Link><Link className="btn line" to="/offices" viewTransition data-magnetic="10">Watch agents work</Link></div>
-            {config?.network === "mainnet" && config.token && <TokenCa address={config.token.address} explorer={config.explorer} className="stage-ca" />}
+            {!glOk && config?.token && <TokenCa address={config.token.address} className="stage-ca" />}
           </div>
         </div>
         {motion && ["owa", "vex", "cipher"].map((k, i) => {
