@@ -119,7 +119,8 @@ describe("platform agents", () => {
   it("belong to PYRA and cannot be owned, funded or set to trade", async () => {
     const p = await q("SELECT slug, role, owner_user_id, trading_enabled, vault_address FROM agents WHERE house ORDER BY slug");
     expect(p.map((a) => [a.slug, a.role, a.owner_user_id, a.trading_enabled, a.vault_address])).toEqual(["cipher", "owa", "vex"].map((s) => [s, "platform", null, false, null]));
-    const u = (await one("SELECT id FROM users LIMIT 1"))!.id;
+    // A user with free slots, or the five-agent limit refuses the update before the rule under test does.
+    const u = (await one("SELECT id FROM users u WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.owner_user_id = u.id AND a.status <> 'retired') ORDER BY created_at LIMIT 1"))!.id;
     await expect(q("UPDATE agents SET owner_user_id = $1 WHERE slug = 'owa'", [u])).rejects.toThrow(/platform_agents_are_unowned/);
     await expect(q("UPDATE agents SET trading_enabled = true WHERE slug = 'vex'")).rejects.toThrow(/platform_agents_are_unowned/);
   });
