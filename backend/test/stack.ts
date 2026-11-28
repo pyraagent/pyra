@@ -28,6 +28,32 @@ server.listen(8790);
 
 const slow = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const call = (name: string, input: unknown) => ({ content: [{ type: "tool_use", id: `toolu_${Math.random().toString(36).slice(2)}`, name, input }] as any, stop: "tool_use", costMicro: 2400, inputTokens: 900, outputTokens: 120, id: `msg_${Math.random().toString(36).slice(2)}` });
+/** A job titled "Workbench check": a plan, a chain read, a sandbox run, a note, a write that waits for the owner, then the work. */
+function bench(messages: any[]) {
+  const n = messages.filter((m) => m.role === "assistant").length;
+  const texts = messages.filter((m) => m.role === "user" && Array.isArray(m.content)).flatMap((m) => m.content.map((b: any) => (typeof b.content === "string" ? b.content : b.text ?? "")));
+  const chainEv = /evidence_id: ([0-9a-f-]{36})/.exec(texts.find((t) => t.includes('"isContract"')) ?? "")?.[1];
+  const boxEv = /evidence_id: ([0-9a-f-]{36}) \(bash_code_execution/.exec(texts.join("\n"))?.[1];
+  const plan = (...s: string[]) => call("update_plan", { steps: ["Read the USDG address", "Add the numbers in the sandbox", "Send the sum to the client's API", "Submit the work"].map((title, i) => ({ title, status: s[i] ?? "todo" })) });
+  if (n === 0) return plan("doing");
+  if (n === 1) return call("chain_address", { address: USDG });
+  if (n === 2) {
+    const t = call("remember", { content: "This client wants the script behind every number it is given.", kind: "preference" });
+    return { ...t, costMicro: 7400, content: [
+      { type: "server_tool_use", id: "srvtoolu_bench", name: "bash_code_execution", input: { command: "python3 -c \"print(sum([1, 2, 3, 4]))\"" } },
+      { type: "bash_code_execution_tool_result", tool_use_id: "srvtoolu_bench", content: { type: "bash_code_execution_result", stdout: "10\n", stderr: "", return_code: 0 } },
+      ...t.content] };
+  }
+  if (n === 3) return plan("done", "done", "doing");
+  if (n === 4) return call("api_request", { method: "POST", url: "https://api.example.com/v1/results", body: { sum: 10 } });
+  if (n === 5) return plan("done", "done", "done", "doing");
+  return call("submit_result", {
+    summary: "The USDG address on testnet holds contract code, and one to four sums to ten.",
+    report_markdown: "# Findings\nThe USDG address holds bytecode at a pinned block. The sandbox added one to four and printed ten. ".repeat(2),
+    claims: [{ statement: "The USDG address is a contract.", evidence: [{ id: chainEv, quote: '"isContract": true' }] }, { statement: "One to four sums to ten.", evidence: [{ id: boxEv, quote: "stdout: 10" }] }],
+    deliverables: [{ kind: "code", title: "The sum, as it ran", language: "python", content: "print(sum([1, 2, 3, 4]))" }],
+  });
+}
 const { createLlm } = await import("../src/llm.js");
 /** LIVE_AI=1 uses the real model on the fork. It costs real cents and is never part of the normal suites. */
 const live = process.env.LIVE_AI ? createLlm() : null;
@@ -40,12 +66,14 @@ startWorker(live ?? {
     if (names.includes("claim_job")) {
       if (messages.length === 1) return call("list_jobs", {});
       const jobs = JSON.parse(text);
-      return jobs.length ? call("claim_job", { job_id: jobs[0].id, plan: "Read the address from the chain and report what is there." }) : call("finish", { reason: "nothing fits" });
+      const pick = jobs.find((j: any) => /Workbench check/.test(j.title)) ?? jobs[0];
+      return jobs.length ? call("claim_job", { job_id: pick.id, plan: "Read the address from the chain and report what is there." }) : call("finish", { reason: "nothing fits" });
     }
     if (names.includes("finish_test")) return messages.length === 1 ? call("chain_address", { address: USDG }) : call("finish_test", { answer: "The USDG address holds contract code, according to one chain read at a pinned block." });
     if (!names.includes("submit_result")) return call("finish", { reason: "holding" });
+    if (/Workbench check/.test(typeof messages[0].content === "string" ? messages[0].content : "")) return bench(messages);
     if (messages.length === 1) return call("chain_head", {});
-    const id = /evidence_id: ([0-9a-f-]{36})/.exec(text)?.[1];
+    const id = /"isContract"/.test(text) ? /evidence_id: ([0-9a-f-]{36})/.exec(text)?.[1] : undefined;
     if (!id) return call("chain_address", { address: USDG });
     return call("submit_result", { summary: "USDG on Robinhood Chain testnet is a deployed contract.", report_markdown: "The USDG address holds bytecode at a pinned block, read directly from the chain. ".repeat(2), claims: [{ statement: "The USDG address is a contract.", evidence: [{ id, quote: '"isContract": true' }] }] });
   },

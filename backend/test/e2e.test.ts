@@ -329,6 +329,64 @@ describe("verification", () => {
     const d = await deterministicChecks(r.id, r.result);
     expect(d.checks.find((c) => c.name === "evidence intact")!.ok).toBe(false);
   });
+  it("records a reverted call, the chain head and a failed fetch as evidence that can be cited and replayed", async () => {
+    const j = await post();
+    const ids: string[] = [];
+    let prompt = "";
+    const r = await claimAndRun(j.id, scripted([
+      () => ({ name: "chain_call", input: { address: C.escrow, signature: "admin() view returns (address)" } }),
+      (last) => { ids.push(evId(last)); return { name: "chain_head", input: {} }; },
+      (last) => { ids.push(evId(last)); return { name: "fetch_url", input: { url: "https://pyra-evidence-test.invalid/" } }; },
+      (last) => {
+        ids.push(evId(last));
+        return { name: "submit_result", input: { summary: "The escrow exposes no admin() getter, and its explorer page could not be fetched.", report_markdown: "# Finding\nadmin() reverted on the escrow at a pinned block, and the page fetch failed. Nothing else is claimed. ".repeat(2), claims: [
+          { statement: "admin() reverts on the escrow contract.", evidence: [{ id: ids[0], quote: '"outcome": "reverted"' }] },
+          { statement: "The reference block was read from the chain.", evidence: [{ id: ids[1] }] },
+          { statement: "The page could not be fetched.", evidence: [{ id: ids[2], quote: '"fetched": false' }] },
+        ] } };
+      },
+    ], (p) => { prompt = p; return { criteria: [{ index: 0, met: true, reason: "" }], unsupported_claims: [], uncited_findings: [], score: 90, feedback: "" }; }));
+    expect(r.status).toBe("passed");
+    const rows = await q("SELECT id, kind, ref, content FROM evidence WHERE id = ANY($1)", [ids]);
+    const by = (id: string) => rows.find((x: any) => x.id === id)!;
+    expect(JSON.parse(by(ids[0]).content)).toMatchObject({ signature: "function admin() view returns (address)", outcome: "reverted" });
+    expect(JSON.parse(by(ids[1]).content)).toMatchObject({ block: by(ids[1]).ref.block, hash: expect.stringMatching(/^0x[0-9a-f]{64}$/) });
+    expect([by(ids[2]).kind, by(ids[2]).ref.failed, JSON.parse(by(ids[2]).content).fetched]).toEqual(["url", true, false]);
+    const v = (await one("SELECT checks FROM verifications WHERE run_id = $1", [r.id]))!;
+    expect(v.checks.find((c: any) => c.name === "chain reads replay")).toMatchObject({ ok: true, detail: expect.stringMatching(/^2 replayed/) });
+    expect(prompt).toMatch(/"outcome": "reverted"/);
+  });
+  it("still fails a read the node could not answer, instead of recording it", async () => {
+    const j = await post();
+    const r = await claimAndRun(j.id, scripted([() => ({ name: "chain_call", input: { address: C.escrow, signature: "function owner() view returns (address)", block: "999999999999" } }), (last) => { expect(last).toMatch(/^Tool failed/); return work()[0](last, []); }, work()[1]]));
+    expect(r.status).toBe("passed");
+    expect((await one("SELECT count(*)::int AS n FROM evidence WHERE run_id = $1", [r.id]))!.n).toBe(1);
+  });
+  it("matches quotes with their letter case, except in hex", async () => {
+    const j = await post();
+    const r = await claimAndRun(j.id, scripted(work()));
+    expect(r.status).toBe("passed");
+    const { deterministicChecks } = await import("../src/verify.js");
+    const id = r.result.claims[0].evidence[0].id;
+    const quoted = async (quote: string) => (await deterministicChecks(r.id, { ...r.result, claims: [{ statement: "The USDG address is a contract.", evidence: [{ id, quote }] }] })).checks.find((c) => c.name === "quotes found in evidence")!.ok;
+    expect(await quoted(`"address": "${USDG.toLowerCase()}"`)).toBe(true);
+    expect(await quoted(`"address": "${USDG.toUpperCase().replace("0X", "0x")}"`)).toBe(true);
+    expect(await quoted('"isContract": TRUE')).toBe(false);
+  });
+  it("fails a report finding no claim backs, also when the reviewer numbers it as a claim", async () => {
+    for (const verdict of [
+      { criteria: [{ index: 0, met: true, reason: "" }], unsupported_claims: [{ index: 4, reason: "the head block has no evidence" }], score: 85, feedback: "" },
+      { criteria: [{ index: 0, met: true, reason: "" }], unsupported_claims: [], uncited_findings: [{ finding: "routed through 0x6e2a", reason: "no claim cites it" }], score: 85, feedback: "" },
+    ]) {
+      const j = await post();
+      const r = await claimAndRun(j.id, scripted(work(), verdict));
+      expect(r.status).toBe("failed");
+      const checks = (await one("SELECT checks FROM verifications WHERE run_id = $1", [r.id]))!.checks;
+      expect(checks.find((c: any) => c.name === "claims supported").ok).toBe(true);
+      expect(checks.find((c: any) => c.name === "report findings cited")).toMatchObject({ ok: false, detail: expect.stringMatching(/^1 without a claim: .*(head block|no claim cites)/) });
+      await q("UPDATE jobs SET status = 'cancelled' WHERE id = $1", [j.id]);
+    }
+  });
   it("fails work the reviewer scores below 70", async () => {
     const j = await post();
     const r = await claimAndRun(j.id, scripted(work(), { criteria: [{ index: 0, met: true, reason: "" }], unsupported_claims: [], score: 69, feedback: "thin" }));
@@ -431,6 +489,7 @@ describe("developer API", () => {
     expect((await call("/v1/jobs", { key: rw.key })).body.eligible.map((x: any) => x.id)).toContain(j.id);
     expect((await call(`/v1/jobs/${j.id}/claim`, { key: rw.key, body: {} })).status).toBe(201);
     expect((await call(`/v1/jobs/${j.id}/evidence`, { key: rw.key, body: { kind: "url", url: "https://127.0.0.1/secret" } })).status).toBe(422);
+    expect((await call(`/v1/jobs/${j.id}/evidence`, { key: rw.key, body: { kind: "url", url: "https://pyra-evidence-test.invalid/" } })).status).toBe(422);
     const ev = (await call(`/v1/jobs/${j.id}/evidence`, { key: rw.key, body: { kind: "rpc", rpc: { method: "address", address: USDG } } })).body;
     expect(ev.evidence_id).toBeTruthy();
     const sub = await call(`/v1/jobs/${j.id}/submit`, { key: rw.key, body: { summary: "USDG is a contract on testnet, from chain data.", report_markdown: "The address holds bytecode at a pinned block. ".repeat(3), claims: [{ statement: "USDG is a contract.", evidence: [{ id: ev.evidence_id, quote: '"isContract": true' }] }] } });

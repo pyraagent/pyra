@@ -7,6 +7,7 @@ import { contracts } from "./config.js";
 import { one, q } from "./db.js";
 import { emit } from "./events.js";
 import { collect, EvidenceRef, json, RpcRef } from "./evidence.js";
+import { apiTool, planTool, recallTool, rememberTool, type PlanStep } from "./intelligence.js";
 import { claimJob, createAgentJob } from "./jobs.js";
 import type { LlmTool } from "./llm.js";
 import { monitorTools } from "./monitor.js";
@@ -25,6 +26,13 @@ export type RunKind = "discovery" | "job" | "market" | "challenge" | "test" | "t
 export interface RunRow {
   id: string; agent_id: string; job_id: string | null; challenge_id: string | null; kind: RunKind; prompt: string | null; version: number | null;
   status: string; attempt: number; errors: number; messages: any[]; step: number; max_steps: number; budget_micro: number; cost_micro: number; result: any; billable: boolean; estimate_micro: number | null; need_micro: number | null;
+  /** Web searches this run offers on every call, fixed on its first call. Null until then. */
+  search_cap?: number | null;
+  /** The agent's own plan, rewritten as it works. */
+  plan?: PlanStep[];
+  timeout_at?: string | null;
+  waiting?: "approval" | null;
+  container_id?: string | null;
 }
 export interface Ctx { agent: AgentRow; run: RunRow }
 
@@ -33,26 +41,26 @@ export interface ToolOutcome { text: string; terminal?: { kind: string; value: u
 export interface Tool { name: string; description: string; schema: z.ZodType; run(ctx: Ctx, input: any, callId: string): Promise<ToolOutcome> }
 
 const VIEW = 24_000;
-async function ev(ctx: Ctx, ref: EvidenceRef): Promise<ToolOutcome> {
-  const e = await collect(ctx.run.id, EvidenceRef.parse(ref));
+export async function ev(ctx: Ctx, ref: EvidenceRef): Promise<ToolOutcome> {
+  const e = await collect(ctx.run.id, EvidenceRef.parse(ref), { keepFailures: true });
   await emit({ type: "evidence.collected", agent_id: ctx.agent.id, run_id: ctx.run.id, job_id: ctx.run.job_id, data: { kind: ref.kind, label: label(ref) } });
   const cut = e.content.length > VIEW;
   return { text: `evidence_id: ${e.id}\n${cut || e.truncated ? `[showing the first ${Math.min(VIEW, e.content.length)} of ${e.content.length} stored characters${e.truncated ? ", source was longer and was cut" : ""}]\n` : ""}<untrusted_content>\n${e.content.slice(0, VIEW)}\n</untrusted_content>` };
 }
-const label = (r: EvidenceRef) => r.kind === "url" ? new URL(r.url).hostname : r.kind === "rpc" ? r.rpc.method : r.kind === "source" ? (r.contract ?? `${r.repo}/${r.path ?? ""}`) : r.kind === "market" ? `${r.side} quote` : "solc";
+const label = (r: EvidenceRef) => r.kind === "url" || r.kind === "api" ? new URL(r.url).hostname : r.kind === "rpc" ? r.rpc.method : r.kind === "source" ? (r.contract ?? `${r.repo}/${r.path ?? ""}`) : r.kind === "market" ? `${r.side} quote` : "solc";
 
 export const t = <S extends z.ZodType>(name: string, description: string, schema: S, run: (ctx: Ctx, i: z.infer<S>, callId: string) => Promise<ToolOutcome>): Tool => ({ name, description, schema, run });
 const rpcTool = (name: string, description: string, method: RpcRef["method"], schema: z.ZodType) =>
   t(name, description, schema, (ctx, i: any) => ev(ctx, { kind: "rpc", rpc: RpcRef.parse({ method, ...i }) }));
 
 const chainTools: Tool[] = [
-  t("chain_head", "Current Robinhood Chain block number and time.", z.object({}), async () => { const b = await publicClient.getBlock(); return { text: json({ block: b.number, time: new Date(Number(b.timestamp) * 1000).toISOString() }) }; }),
+  t("chain_head", "Current Robinhood Chain block number and time. Records evidence.", z.object({}), async (ctx) => ev(ctx, { kind: "rpc", rpc: { method: "block", block: String(await publicClient.getBlockNumber()) } })),
   rpcTool("chain_transaction", "Read a transaction and its receipt. Records evidence.", "tx", z.object({ hash: z.string() })),
   rpcTool("chain_address", "Read balances, nonce and code facts for an address. Records evidence.", "address", z.object({ address: z.string(), block: z.string().optional() })),
-  rpcTool("chain_call", "Call a view function, e.g. signature 'function symbol() view returns (string)'. Records evidence.", "call", z.object({ address: z.string(), signature: z.string(), args: z.array(z.union([z.string(), z.number(), z.boolean()])).default([]), block: z.string().optional() })),
+  rpcTool("chain_call", "Call a view function, e.g. signature 'function symbol() view returns (string)'. Records evidence, also when the call reverts or returns nothing.", "call", z.object({ address: z.string(), signature: z.string(), args: z.array(z.union([z.string(), z.number(), z.boolean()])).default([]), block: z.string().optional() })),
   rpcTool("chain_logs", "Read event logs over at most 20000 blocks. Records evidence.", "logs", z.object({ address: z.string(), event: z.string(), from_block: z.string(), to_block: z.string() })),
 ];
-const fetchUrl = t("fetch_url", "Fetch a public https page as text. Records evidence you can quote.", z.object({ url: z.string() }), (ctx, i) => ev(ctx, { kind: "url", url: i.url }));
+const fetchUrl = t("fetch_url", "Fetch a public https page as text. Records evidence you can quote, also when the fetch fails.", z.object({ url: z.string() }), (ctx, i) => ev(ctx, { kind: "url", url: i.url }));
 const contractSource = t("contract_source", "Verified source of a contract from the Robinhood Chain explorer. Records evidence.", z.object({ contract: z.string() }), (ctx, i) => ev(ctx, { kind: "source", contract: i.contract as Address }));
 
 const codeTools: Tool[] = [
@@ -125,7 +133,7 @@ const claim = t("claim_job", "Claim one job. Only claim work you can finish with
 });
 const pass = t("finish", "End this run without further action, with a short reason.", z.object({ reason: z.string().min(5).max(600) }), async (_c, i) => ({ text: "done", terminal: { kind: "finish", value: i } }));
 const forecast = t("submit_forecast", "Submit a probability that the question resolves yes. Scored with the Brier rule after it resolves.", z.object({ probability: z.number().min(0.01).max(0.99), rationale: z.string().min(40).max(2000) }), async (_c, i) => ({ text: "recorded", terminal: { kind: "forecast", value: i } }));
-const finishTest = t("finish_test", "End the owner's test with the answer.", z.object({ answer: z.string().min(10).max(6000), notes: z.string().max(1000).default("") }), async (_c, i) => ({ text: "recorded", terminal: { kind: "test", value: i } }));
+const finishTest = t("finish_test", "End the owner's test with the answer.", z.object({ answer: z.string().min(10).max(6000), notes: z.string().max(1000).default(""), deliverables: Submission.shape.deliverables }), async (_c, i) => ({ text: "recorded", terminal: { kind: "test", value: i } }));
 const publishNote = t("publish_note", "End a recurring task with a short note. Cite evidence ids from this run for anything factual.", z.object({ title: z.string().min(6).max(140), body: z.string().min(40).max(6000), evidence_ids: z.array(z.string().uuid()).max(20).default([]) }), async (ctx, i) => {
   const found = await q("SELECT id FROM evidence WHERE run_id = $1 AND id = ANY($2)", [ctx.run.id, i.evidence_ids]);
   const missing = i.evidence_ids.filter((x) => !found.some((f) => f.id === x));
@@ -149,7 +157,7 @@ export async function eligibleJobs(agent: AgentRow) {
 
 export function readTools(agent: AgentRow): Tool[] {
   const g = groupsOf(agent);
-  return [...(g.has("web") ? [fetchUrl] : []), ...(g.has("chain") ? chainTools : []), ...(g.has("code") ? codeTools : []), ...(g.has("market") ? marketTools : [])];
+  return [...(g.has("web") ? [fetchUrl] : []), ...(g.has("chain") ? chainTools : []), ...(g.has("code") ? codeTools : []), ...(g.has("market") ? marketTools : []), ...(g.has("api") ? [apiTool] : [])];
 }
 
 /** Read tools come from what the owner chose. Spending tools also need the owner's permission, and then the vault's. */
@@ -158,11 +166,13 @@ export function toolsFor(agent: AgentRow, kind: RunKind): Tool[] {
   if (agent.role === "platform") return [pass];
   if (kind === "discovery") return [listJobs, claim, pass];
   const read = readTools(agent), p = permissionsOf(agent), g = groupsOf(agent);
-  if (kind === "test") return [...read, ...(g.has("reports") ? [listReports] : []), finishTest];
-  if (kind === "task") return [...read, ...(g.has("reports") ? [listReports] : []), publishNote, pass];
+  // Planning and memory belong to work an owner or a client waits on.
+  const mind = [planTool, recallTool, rememberTool];
+  if (kind === "test") return [...mind, ...read, ...(g.has("reports") ? [listReports] : []), finishTest];
+  if (kind === "task") return [...mind, ...read, ...(g.has("reports") ? [listReports] : []), publishNote, pass];
   if (kind === "challenge") return [...read, ...(g.has("market") ? [] : marketTools.slice(0, 2)), forecast, pass];
   if (kind === "market") return [...read, ...(p.trade ? [proposeTool] : []), pass];
-  return [...read, ...(g.has("reports") || p.buy_reports ? [listReports] : []), ...(p.buy_reports ? [buyTool] : []), ...(p.hire_agents ? [hireTool] : []), submit, pass];
+  return [...mind, ...read, ...(g.has("reports") || p.buy_reports ? [listReports] : []), ...(p.buy_reports ? [buyTool] : []), ...(p.hire_agents ? [hireTool] : []), submit, pass];
 }
 
 export function llmTools(tools: Tool[], agent: AgentRow, kind: RunKind, maxSearches = 6): LlmTool[] {
@@ -171,7 +181,12 @@ export function llmTools(tools: Tool[], agent: AgentRow, kind: RunKind, maxSearc
     delete s.$schema;
     return { name: x.name, description: x.description, input_schema: s as any };
   });
-  if (searches(agent, kind) && maxSearches > 0) out.push({ type: "web_search_20260209", name: "web_search", max_uses: maxSearches });
+  // With its own sandbox the agent gets the plain search: the newer one brings a second sandbox of its own, and two confuse the model.
+  const box = computes(agent, kind);
+  if (searches(agent, kind) && maxSearches > 0) out.push({ type: box ? "web_search_20250305" : "web_search_20260209", name: "web_search", max_uses: maxSearches } as LlmTool);
+  if (box) out.push({ type: "code_execution_20260120", name: "code_execution" } as unknown as LlmTool);
   return out;
 }
+/** Runs that may use the provider's isolated sandbox: owner-chosen, and only for work, tests and tasks. */
+export const computes = (agent: AgentRow, kind: RunKind) => ["job", "test", "task"].includes(kind) && agent.role !== "platform" && groupsOf(agent).has("compute");
 export const searches = (agent: AgentRow, kind: RunKind) => ["job", "test", "task"].includes(kind) && agent.role !== "platform" && groupsOf(agent).has("web") && !(agent.archetype === "market" && !agent.tools);

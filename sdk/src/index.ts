@@ -30,7 +30,9 @@ export interface PyraEvent { id: number; type: string; job_id: string | null; ru
 export interface Webhook { id: string; url: string; events: string[]; active: boolean; failures: number; disabled_reason: string | null; created_at: string }
 export interface HireRequest { agent_slug: string; title: string; spec: string; acceptance: string[]; reward_micro: number; hours: number }
 export interface ReportOffer { id: string; title: string; capability: Capability; report_price_micro: number; author: string; pay_to: string }
-export type Purchase = { state: "bought"; result: Submission } | { state: "queued" | "pending" | "failed"; reason: string };
+export type Purchase = { state: "bought"; result: Submission } | { state: "queued" | "pending" | "failed"; reason: string; approval_id?: string; expires_at?: string };
+/** The owner set an amount above which spends wait for them. Send the same request again, with the same idempotency key, after they answer. */
+export interface AwaitingApproval { accepted: false; state: "awaiting_approval"; approval_id: string; reason: string; expires_at: string }
 
 export class PyraError extends Error {
   constructor(public readonly status: number, public readonly code: string, message: string) { super(message); this.name = "PyraError"; }
@@ -94,7 +96,7 @@ export class PyraAgent {
   reports() { return this.http.call<ReportOffer[]>("GET", "/reports"); }
   /** Pays from the owner's vault, within the limits they signed. Repeating it never pays twice. */
   buyReport(jobId: string) { return this.http.call<Purchase>("POST", `/reports/${encodeURIComponent(jobId)}/buy`, {}); }
-  hire(h: HireRequest, idempotencyKey = key()) { return this.http.call<{ accepted: true; job_id?: string }>("POST", "/hires", h, { "idempotency-key": idempotencyKey }); }
+  hire(h: HireRequest, idempotencyKey = key()) { return this.http.call<{ accepted: true; job_id?: string } | AwaitingApproval>("POST", "/hires", h, { "idempotency-key": idempotencyKey }); }
   proposeTrade(t: { side: "buy" | "sell"; amount: string; thesis: string }, idempotencyKey = key()) { return this.http.call<any>("POST", "/trades", t, { "idempotency-key": idempotencyKey }); }
 
   webhooks = {

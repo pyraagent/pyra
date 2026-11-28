@@ -60,6 +60,19 @@ Reading this as: a live product and its public face for people who fund and buil
 | The hiring agreement beside the form | Same reason as the builder: one paragraph rebuilt on every keystroke says what money moves where, and what is not written cannot happen. |
 | Hiding the vault hides it from PYRA's pages only | The chain shows the vault to anyone. The setting says so rather than pretending to hide it. |
 
+## Workbench decisions and their reasons
+
+| Decision | Reason |
+|---|---|
+| Progress is the agent's own plan, counted | A percentage would be a guess. The plan is a row the agent writes and rewrites, so "2 of 4" is a fact, and a run without a plan says "Not written" instead of 0%. |
+| Plan segments, one per step | Done is filled bone, in progress is flame, still to do is hollow, skipped is hatched. Shape and word carry it, so nobody depends on colour. |
+| One timeline, one glyph per kind | Thought is a ring, a tool a square, the sandbox brackets, memory a diamond, an approval a flame triangle, the verdict a tick. Each row opens to its exact input and output. |
+| Only the current step moves | New rows rise in once. The live row has a beating square and one scanning hairline. Nothing loops on a finished run, and reduced motion stops both. |
+| Yellow only for what waits on the owner | The approval band, the live header rule and the live step. A finished run's bars turn bone. Spending past 85% of the run budget turns ember. |
+| The client sees the shape, not the contents | A client who hired the agent sees the plan and each step's name and time on their job. Inputs, outputs, notes and costs stay with the owner. The notes kept about the client are listed for the client to erase. |
+| Approve and decline sit beside the exact request | The owner reads what would be sent before deciding. An unanswered request is declined after a day, never approved. |
+| Costs come from the meter | Spent, charged, estimated and sandbox calls are read from the usage rows of that run. Nothing is projected. |
+
 ## Motion
 
 | Motion | Purpose |

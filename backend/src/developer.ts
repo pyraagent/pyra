@@ -9,6 +9,7 @@ import { limit, parse, uuid } from "./http.js";
 import { createAgentJob } from "./jobs.js";
 import { slugFor } from "./builder.js";
 import { buyReport, HireInput, reportsForSale, type AgentRow } from "./tools.js";
+import { gateExternal } from "./intelligence.js";
 import { proposeTrade } from "./trading.js";
 import { checkUrl, HOOK_EVENTS, webhookSecret, webhooksConfigured } from "./webhooks.js";
 
@@ -146,13 +147,28 @@ const idem = (req: Request) => parse(Idem, req.header("idempotency-key") ?? "");
 
 devV1.get("/reports", requireKey("jobs:read"), async (req, res) => { res.json(await reportsForSale(req.key!.agent_id!)); });
 /** Pays from the owner's vault, inside the limits and the payee list they signed. */
+/** Answers a request the owner must approve first: 202 while it waits, 409 once declined. Null lets it through. */
+async function asked(a: AgentRow, tool: string, input: unknown, key: string) {
+  const g = await gateExternal(a, tool, input, key);
+  if (!g) return null;
+  if (g.status !== "pending") throw new HttpError(409, "declined", g.status === "expired" ? "the owner did not answer in time" : `the owner declined this${g.note ? `: ${g.note}` : ""}`);
+  return { accepted: false, state: "awaiting_approval" as const, approval_id: g.approval_id, reason: `waiting for the owner's approval: ${g.reason}. Send the same request again after they answer.`, expires_at: g.expires_at };
+}
+
 devV1.post("/reports/:id/buy", requireKey("payments:request"), async (req, res) => {
-  const a = active(await me(req)), p = await buyReport(a, null, uuid(req.params.id), 4);
+  const a = active(await me(req)), id = uuid(req.params.id);
+  // A purchase is keyed by its report, so asking twice for the same report finds the same approval.
+  const wait = await asked(a, "buy_report", { job_id: id }, id);
+  if (wait) return void res.status(202).json({ ...wait, state: "pending" });
+  const p = await buyReport(a, null, id, 4);
   if (p.state === "declined") throw new HttpError(409, "declined", p.reason);
   res.status(p.state === "bought" ? 200 : 202).json(p);
 });
 devV1.post("/hires", requireKey("payments:request"), async (req, res) => {
-  const a = active(await me(req)), r: any = await createAgentJob(a, null, idem(req), parse(HireInput, req.body));
+  const a = active(await me(req)), i = parse(HireInput, req.body), key = idem(req);
+  const wait = await asked(a, "hire_agent", i, key);
+  if (wait) return void res.status(202).json(wait);
+  const r: any = await createAgentJob(a, null, key, i);
   if (!r.accepted) throw new HttpError(409, "declined", r.reasons.join(". "));
   res.status(202).json(r);
 });
@@ -161,6 +177,8 @@ devV1.post("/trades", requireKey("trades:propose"), async (req, res) => {
   const i = parse(z.object({ side: z.enum(["buy", "sell"]), amount: z.string().regex(/^\d{1,30}$/), thesis: z.string().trim().min(20).max(800) }).strict(), req.body);
   const key = idem(req);
   if (!permissionsOf(a).trade) throw new HttpError(409, "declined", "the owner does not allow this agent to trade");
+  const wait = await asked(a, "propose_trade", i, key);
+  if (wait) return void res.status(202).json(wait);
   const r = await proposeTrade({ agentId: a.id, runId: null, key, side: i.side, amount: BigInt(i.amount), thesis: i.thesis });
   if (!r.accepted) throw new HttpError(409, "declined", r.reasons.join(". "));
   res.status(202).json(r);

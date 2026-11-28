@@ -4,7 +4,7 @@ import https from "node:https";
 import { createRequire } from "node:module";
 import { BlockList, isIP } from "node:net";
 import { Worker } from "node:worker_threads";
-import { formatEther, getAddress, isAddress, isHash, parseAbiItem, toFunctionSelector, type AbiEvent, type AbiFunction, type Hex } from "viem";
+import { BaseError, ContractFunctionRevertedError, ContractFunctionZeroDataError, formatEther, getAddress, isAddress, isHash, parseAbiItem, toFunctionSelector, type AbiEvent, type AbiFunction, type Hex } from "viem";
 import { z } from "zod";
 import { erc20Abi, poolManagerAbi } from "./abi.js";
 import { network, UNIV4, USDG } from "./config.js";
@@ -39,28 +39,38 @@ export const guardedLookup = (host: string, opts: any, cb: any) =>
     else cb(null, list[0].address, list[0].family);
   });
 
-export async function safeGet(url: string, redirects = 3): Promise<{ url: string; type: string; body: string }> {
+export const safeGet = (url: string, redirects = 3) => safeRequest(url, { redirects });
+/**
+ * One https request to a public address. A write (POST) is sent once and never follows a redirect, because a
+ * redirected write would land somewhere nobody approved.
+ */
+export async function safeRequest(url: string, o: { method?: "GET" | "POST"; body?: string; redirects?: number } = {}): Promise<{ url: string; type: string; body: string; status: number }> {
+  const method = o.method ?? "GET", redirects = o.redirects ?? 3;
   const u = new URL(url);
   if (u.protocol !== "https:" || u.username || u.password || (u.port && u.port !== "443")) throw new Error("only plain https URLs are allowed");
   const bare = u.hostname.replace(/^\[|\]$/g, "");
   if (isIP(bare) && isBlockedIp(bare)) throw new Error("address is not public");
   return new Promise((resolve, reject) => {
-    const req = https.get(u, { lookup: guardedLookup, timeout: 12_000, headers: { "user-agent": "evidence-fetcher/1.0", accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5" } }, (res) => {
+    const headers: Record<string, string> = { "user-agent": "evidence-fetcher/1.0", accept: method === "GET" ? "text/html,text/plain,application/json;q=0.9,*/*;q=0.5" : "application/json" };
+    if (o.body !== undefined) Object.assign(headers, { "content-type": "application/json", "content-length": String(Buffer.byteLength(o.body)) });
+    const req = https.request(u, { method, lookup: guardedLookup, timeout: 12_000, headers }, (res) => {
       const code = res.statusCode ?? 0;
       if (code >= 300 && code < 400 && res.headers.location) {
         res.resume();
+        if (method !== "GET") return reject(new Error(`HTTP ${code}, a redirect that a write does not follow`));
         if (redirects <= 0) return reject(new Error("too many redirects"));
-        return resolve(safeGet(new URL(res.headers.location, u).toString(), redirects - 1));
+        return resolve(safeRequest(new URL(res.headers.location, u).toString(), { redirects: redirects - 1 }));
       }
-      if (code !== 200) { res.resume(); return reject(new Error(`HTTP ${code}`)); }
+      if (method === "GET" ? code !== 200 : code < 200 || code >= 300) { res.resume(); return reject(new Error(`HTTP ${code}`)); }
       const type = String(res.headers["content-type"] ?? "");
-      if (!/text\/|json|xml|javascript/.test(type)) { res.resume(); return reject(new Error(`unsupported content type ${type || "unknown"}`)); }
+      if (code !== 204 && !/text\/|json|xml|javascript/.test(type)) { res.resume(); return reject(new Error(`unsupported content type ${type || "unknown"}`)); }
       const chunks: Buffer[] = [];
       let size = 0;
       res.on("data", (c: Buffer) => { size += c.length; if (size > 2_000_000) req.destroy(new Error("response is larger than 2 MB")); else chunks.push(c); });
-      res.on("end", () => resolve({ url: u.toString(), type, body: Buffer.concat(chunks).toString("utf8") }));
+      res.on("end", () => resolve({ url: u.toString(), type, body: Buffer.concat(chunks).toString("utf8"), status: code }));
       res.on("error", reject);
     });
+    req.end(o.body);
     req.on("timeout", () => req.destroy(new Error("timed out")));
     req.on("error", reject);
     setTimeout(() => req.destroy(new Error("timed out")), 25_000).unref();
@@ -112,14 +122,17 @@ export function htmlToText(html: string): string {
 
 const addr = z.string().refine((s) => isAddress(s, { strict: false }), "not an address").transform((s) => getAddress(s.toLowerCase()));
 const blk = z.string().regex(/^\d+$/);
+/** "symbol() view returns (string)" and "Transfer(address indexed from, ...)" mean what they say: the keyword is optional. */
+const prefixed = (word: "function" | "event") => z.string().max(300).transform((s) => (new RegExp(`^\\s*${word}\\s`).test(s) ? s.trim() : `${word} ${s.trim()}`));
 
 export const RpcRef = z.discriminatedUnion("method", [
   z.object({ method: z.literal("tx"), hash: z.string().refine((s) => isHash(s), "not a transaction hash") }),
   z.object({ method: z.literal("address"), address: addr, block: blk.optional() }),
-  z.object({ method: z.literal("call"), address: addr, signature: z.string().max(300), args: z.array(z.union([z.string(), z.number(), z.boolean()])).max(8).default([]), block: blk.optional() }),
-  z.object({ method: z.literal("logs"), address: addr, event: z.string().max(300), from_block: blk, to_block: blk }),
+  z.object({ method: z.literal("call"), address: addr, signature: prefixed("function"), args: z.array(z.union([z.string(), z.number(), z.boolean()])).max(8).default([]), block: blk.optional() }),
+  z.object({ method: z.literal("logs"), address: addr, event: prefixed("event"), from_block: blk, to_block: blk }),
   z.object({ method: z.literal("pool"), block: blk.optional() }),
   z.object({ method: z.literal("pool_swaps"), from_block: blk, to_block: blk }),
+  z.object({ method: z.literal("block"), block: blk }),
 ]);
 export type RpcRef = z.infer<typeof RpcRef>;
 
@@ -157,8 +170,15 @@ export async function rpcRead(ref: RpcRef): Promise<string> {
     case "call": {
       const fn = parseAbiItem(ref.signature) as AbiFunction;
       if (fn.type !== "function" || !["view", "pure"].includes(fn.stateMutability)) throw new Error("signature must be a view function, for example: function symbol() view returns (string)");
-      const result = await publicClient.readContract({ address: ref.address, abi: [fn], functionName: fn.name, args: ref.args as any, blockNumber: BigInt(ref.block!) });
-      return json({ chainId: network.chain.id, address: ref.address, block: ref.block, signature: ref.signature, args: ref.args, result });
+      const head = { chainId: network.chain.id, address: ref.address, block: ref.block, signature: ref.signature, args: ref.args };
+      try {
+        const result = await publicClient.readContract({ address: ref.address, abi: [fn], functionName: fn.name, args: ref.args as any, blockNumber: BigInt(ref.block!) });
+        return json({ ...head, result });
+      } catch (e) {
+        const outcome = callOutcome(e);
+        if (!outcome) throw e;
+        return json({ ...head, ...outcome });
+      }
     }
     case "logs": {
       const [f, t] = range(ref.from_block, ref.to_block);
@@ -171,12 +191,34 @@ export async function rpcRead(ref: RpcRef): Promise<string> {
       const s = await poolState(BigInt(ref.block!));
       return json({ chainId: network.chain.id, pool: poolId, pair: "ETH/USDG 0.30% Uniswap v4", block: ref.block, usdgPerEth: s.usdgPerEth, tick: s.tick, liquidity: s.liquidity, note: "Spot price of one shallow testnet pool. Not a market price for ETH." });
     }
+    case "block": {
+      const b = await publicClient.getBlock({ blockNumber: BigInt(ref.block) });
+      return json({ chainId: network.chain.id, block: ref.block, hash: b.hash, parentHash: b.parentHash, timestamp: b.timestamp, time: new Date(Number(b.timestamp) * 1000).toISOString() });
+    }
     case "pool_swaps": {
       const [f, t] = range(ref.from_block, ref.to_block);
       const logs = await publicClient.getLogs({ address: UNIV4.poolManager, event: poolManagerAbi[0], args: { id: poolId }, fromBlock: f, toBlock: t });
       return json({ chainId: network.chain.id, pool: poolId, from: ref.from_block, to: ref.to_block, total: logs.length, swaps: logs.slice(-80).map((l) => ({ block: l.blockNumber, tx: l.transactionHash, ethDelta: formatEther(l.args.amount0!), usdgDelta: Number(l.args.amount1!) / 1e6, usdgPerEth: spotFromSqrt(l.args.sqrtPriceX96!) })) });
     }
   }
+}
+
+/**
+ * A view call that reverts, or returns nothing, at a pinned block does so every time: that is a fact about the contract and
+ * worth citing. Only what the chain itself returned is kept, never the node's wording, so a replay on another node matches.
+ * Anything else (timeouts, a node that is down) is not a fact about the contract and still fails the read.
+ */
+export function callOutcome(e: unknown): { outcome: "reverted"; reason: string | null; error: string | null; errorArgs: unknown[] | null; selector: string | null } | { outcome: "returned no data" } | null {
+  if (!(e instanceof BaseError)) return null;
+  const reverted = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
+  if (reverted) {
+    // viem fills `reason` with the node's message when the revert carried no data, so it is read from the decoded data only.
+    const d = reverted.data, builtIn = d?.errorName === "Error" || d?.errorName === "Panic";
+    const reason = d?.errorName === "Error" ? String(d.args?.[0] ?? "") : d?.errorName === "Panic" ? `panic ${String(d.args?.[0] ?? "")}` : null;
+    return { outcome: "reverted", reason, error: d && !builtIn ? d.errorName : null, errorArgs: d && !builtIn && d.args ? [...d.args] : null, selector: d ? null : (reverted.signature ?? null) };
+  }
+  if (e.walk((x) => x instanceof ContractFunctionZeroDataError)) return { outcome: "returned no data" };
+  return null;
 }
 
 function selectors(code: string): string[] {
@@ -223,10 +265,39 @@ export const EvidenceRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("source"), repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(), path: z.string().max(400).optional(), ref: z.string().max(100).optional(), contract: addr.optional() }),
   z.object({ kind: z.literal("compile"), source: z.string().min(20).max(80_000) }),
   z.object({ kind: z.literal("market"), side: z.enum(["buy", "sell"]), amount: z.string().regex(/^\d{1,30}$/) }),
+  z.object({ kind: z.literal("api"), method: z.enum(["GET", "POST"]), url: z.string().url().max(2000), body: z.string().max(8000).optional() }),
 ]);
 export type EvidenceRef = z.infer<typeof EvidenceRef>;
 
-async function gather(ref: EvidenceRef): Promise<{ ref: object; content: string }> {
+/** Input this server refuses to fetch is the caller's mistake, not something observed, so it is not recorded. */
+const REFUSED = /only plain https|address is not public|give either contract|bad path|invalid url/i;
+/** Failures of the network rather than of the source. Worth one more try. */
+export const TRANSIENT = /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|timed out|HTTP 5\d\d|HTTP 429/i;
+
+/**
+ * A fetch this server made and that failed is a record like any other page it fetched: what was asked, when, and the error.
+ * It lets work say "the source could not be retrieved" with something to cite. It proves only that failure, never a page's content.
+ */
+async function gather(ref: EvidenceRef, keepFailures: boolean): Promise<{ ref: object; content: string }> {
+  try {
+    try {
+      return await gatherNow(ref);
+    } catch (e) {
+      // A network blip is not a finding. A read is tried once more; a write is never sent twice.
+      const write = ref.kind === "api" && ref.method === "POST";
+      if (write || !TRANSIENT.test(String((e as Error)?.message))) throw e;
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return await gatherNow(ref);
+    }
+  } catch (e) {
+    const message = String((e as Error)?.message ?? "unknown error").split("\n")[0].slice(0, 300);
+    if (!keepFailures || (ref.kind !== "url" && ref.kind !== "source" && ref.kind !== "api") || REFUSED.test(message)) throw e;
+    const { kind: _k, ...asked } = ref;
+    return { ref: { ...asked, failed: true }, content: json({ ...asked, fetched: false, error: message, at: new Date().toISOString() }) };
+  }
+}
+
+async function gatherNow(ref: EvidenceRef): Promise<{ ref: object; content: string }> {
   switch (ref.kind) {
     case "url": {
       const r = await safeGet(ref.url);
@@ -256,6 +327,12 @@ async function gather(ref: EvidenceRef): Promise<{ ref: object; content: string 
     }
     case "compile":
       return { ref: { sourceSha256: sha256(ref.source), source: ref.source }, content: json(await compileSolidity(ref.source)) };
+    case "api": {
+      const r = await safeRequest(ref.url, { method: ref.method, body: ref.body });
+      let body = r.body;
+      try { body = json(JSON.parse(r.body)); } catch { /* not JSON: kept as it came */ }
+      return { ref: { method: ref.method, url: ref.url, finalUrl: r.url, status: r.status, ...(ref.body ? { bodySha256: sha256(ref.body) } : {}) }, content: `HTTP ${r.status} ${r.type}\n${body}` };
+    }
     case "market": {
       const [out, block, s] = await Promise.all([quote(ref.side, BigInt(ref.amount)), publicClient.getBlockNumber(), poolState()]);
       return { ref: { side: ref.side, amount: ref.amount }, content: json({ side: ref.side, amountIn: ref.amount, amountOut: out, block, spotUsdgPerEth: s.usdgPerEth, units: ref.side === "buy" ? "in: micro USDG, out: wei" : "in: wei, out: micro USDG" }) };
@@ -263,8 +340,9 @@ async function gather(ref: EvidenceRef): Promise<{ ref: object; content: string 
   }
 }
 
-export async function collect(runId: string, ref: EvidenceRef): Promise<{ id: string; content: string; truncated: boolean }> {
-  const g = await gather(ref);
+/** `keepFailures` records a failed fetch instead of throwing. The public API leaves it off and still answers 422. */
+export async function collect(runId: string, ref: EvidenceRef, opts: { keepFailures?: boolean } = {}): Promise<{ id: string; content: string; truncated: boolean }> {
+  const g = await gather(ref, opts.keepFailures ?? false);
   const truncated = g.content.length > MAX_CONTENT;
   const content = (truncated ? g.content.slice(0, MAX_CONTENT) : g.content).replaceAll("\u0000", "");
   const row = (await one<{ id: string }>(

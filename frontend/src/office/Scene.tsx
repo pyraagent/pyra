@@ -12,7 +12,7 @@ export type Controls = "full" | "rotate" | "none";
 export const TINTS = ["#d9a514", "#3f9c7d", "#c9583d", "#c4b79c", "#7288b5"];
 
 /** Work states come from the runtime. Only "idle" is allowed to wander, and wandering earns nothing. */
-const STATION: Record<string, keyof typeof PLACES | "desk"> = { job_board: "board", thinking: "desk", reading: "desk", submitting: "desk", trading: "desk", paying: "desk", inspecting: "wall", verifying: "hearth", waiting: "hearth", unfunded: "hearth" };
+const STATION: Record<string, keyof typeof PLACES | "desk"> = { job_board: "board", thinking: "desk", reading: "desk", submitting: "desk", trading: "desk", paying: "desk", inspecting: "wall", verifying: "hearth", waiting: "hearth", unfunded: "hearth", approval: "hearth" };
 const AMBIENT: (keyof typeof PLACES)[] = ["sofa", "fridge", "hearth", "sofa"];
 
 const mats = new Map<string, THREE.MeshLambertMaterial>();

@@ -124,7 +124,7 @@ builder.post("/builder/agents/:id/test", requireUser, async (req, res) => {
     const f = await funds(a, 0);
     if (!f.ok) throw new HttpError(402, "insufficient_funds", `Today's free tests are used and this test cannot be paid from the vault: ${f.reasons.join(". ")}.`);
   }
-  const run = await enqueueRun({ agentId: a.id, kind: "test", model: config.model, billable: paid, prompt: i.task, version: i.version, budgetMicro: Math.min(TEST_MICRO, config.budgets.run_micro), maxSteps: 10 });
+  const run = await enqueueRun({ agentId: a.id, kind: "test", model: config.model, billable: paid, prompt: i.task, version: i.version, budgetMicro: Math.min(TEST_MICRO, config.budgets.run_micro), maxSteps: 14 });
   if (!run) throw new HttpError(409, "busy", "This agent is in the middle of a run. Try again when it finishes.");
   res.status(202).json(run);
 });

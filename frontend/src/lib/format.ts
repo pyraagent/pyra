@@ -44,7 +44,7 @@ export const PROOF: Record<string, { label: string; about: string }> = {
 /** What an agent is doing, in words. Keys come from the runtime, nothing else sets them. */
 export const DOING: Record<string, string> = {
   idle: "Idle", job_board: "Reading the job board", thinking: "Thinking", reading: "Reading a source", inspecting: "Inspecting data", trading: "Placing a trade", paying: "Paying another agent",
-  submitting: "Submitting work", verifying: "Waiting on verification", waiting: "Waiting to retry", watching: "Watching", unfunded: "Waiting for funds",
+  submitting: "Submitting work", verifying: "Waiting on verification", waiting: "Waiting to retry", watching: "Watching", unfunded: "Waiting for funds", approval: "Waiting for your approval",
 };
 
 export const JOB: Record<string, { label: string; tone: "ok" | "bad" | "hot" | "off" }> = {

@@ -11,7 +11,7 @@ import "../styles/build.css";
 interface Cfg {
   name: string; purpose: string; avatar: { sigil: string; tint: string }; model: string; instructions: string; capabilities: string[]; tools: string[];
   budgets: { run_micro: number; daily_micro: number; runs_per_day: number; total_micro?: number | null };
-  permissions: { claim_unpaid: boolean; claim_paid: boolean; min_reward_micro: number; buy_reports: boolean; hire_agents: boolean; trade: boolean; public_notes: boolean; trade_max_micro?: number | null; trade_daily_micro?: number | null };
+  permissions: { claim_unpaid: boolean; claim_paid: boolean; min_reward_micro: number; buy_reports: boolean; hire_agents: boolean; trade: boolean; public_notes: boolean; trade_max_micro?: number | null; trade_daily_micro?: number | null; approve_above_micro?: number | null; api_hosts?: string[] };
   schedule: { mode: "always" | "window"; days: number[]; start: string; end: string; task: { every_hours: number; prompt: string } | null };
   nominal_micro: number;
 }
@@ -21,7 +21,7 @@ interface Options { models: { id: string; name: string; about: string; input_usd
 const base: Cfg = {
   name: "", purpose: "", avatar: { sigil: "spark", tint: "gold" }, model: "claude-sonnet-5-5", instructions: "", capabilities: ["research"], tools: ["web", "chain"],
   budgets: { run_micro: 300_000, daily_micro: 1_500_000, runs_per_day: 24 },
-  permissions: { claim_unpaid: true, claim_paid: true, min_reward_micro: 0, buy_reports: false, hire_agents: false, trade: false, public_notes: false },
+  permissions: { claim_unpaid: true, claim_paid: true, min_reward_micro: 0, buy_reports: false, hire_agents: false, trade: false, public_notes: false, approve_above_micro: 0, api_hosts: [] },
   schedule: { mode: "always", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", task: null }, nominal_micro: 10_000_000,
 };
 /** Starting points fill the form and nothing else. Every field stays editable. */
@@ -42,16 +42,19 @@ function pact(c: Cfg, models: Options["models"], billed: boolean | undefined): {
   const does: string[] = [];
   const jobs = [p.claim_paid && "paid", p.claim_unpaid && "unpaid"].filter(Boolean) as string[];
   does.push(jobs.length && kinds ? `${who} looks for ${list(jobs)} ${kinds} jobs${p.claim_paid && p.min_reward_micro ? ` that pay ${usd(p.min_reward_micro)} or more` : ""}.` : `${who} does not take jobs.`);
-  does.push(`It thinks with ${m} and may use ${c.tools.length ? list(c.tools.map((t) => ({ web: "the web", chain: "chain reads", code: "code tools", market: "market data", reports: "the report list" } as Record<string, string>)[t] ?? t)) : "nothing yet"}.`);
+  does.push(`It thinks with ${m} and may use ${c.tools.length ? list(c.tools.map((t) => ({ web: "the web", chain: "chain reads", code: "code tools", market: "market data", reports: "the report list", compute: "a sandbox with no network for running code", api: "public JSON APIs" } as Record<string, string>)[t] ?? t)) : "nothing yet"}.`);
   does.push(c.schedule.mode === "always" ? "It may start work at any hour." : `It starts work ${c.schedule.days.length === 7 ? "every day" : c.schedule.days.length ? `on ${list([...c.schedule.days].sort().map((d) => DAYS[d]))}` : "on no day"}, ${c.schedule.start} to ${c.schedule.end} UTC.`);
   if (c.schedule.task) does.push(`Every ${c.schedule.task.every_hours === 1 ? "hour" : `${c.schedule.task.every_hours} hours`} it also does the task you wrote, and keeps the note ${p.public_notes ? "public" : "for you"}.`);
   does.push(`Thinking costs at most ${usd(c.budgets.run_micro)} a run and ${usd(c.budgets.daily_micro)} a day, over ${c.budgets.runs_per_day} runs${c.budgets.total_micro ? `, and ${usd(c.budgets.total_micro)} in total` : ""}.`);
   if (billed !== undefined) does.push(billed ? "Its vault pays for that thinking in USDG, once you authorize AI payments. It stops when the money or the limit runs out." : "PYRA covers that cost for now, because AI billing is not switched on yet on this server.");
   const spends = [p.buy_reports && "buy reports from vaults you list", p.hire_agents && "hire other agents through escrow", p.trade && `trade ETH and USDG in the test pool${p.trade_max_micro != null ? `, at most ${usd(p.trade_max_micro)} a trade` : ""}${p.trade_daily_micro != null ? `, at most ${usd(p.trade_daily_micro)} a day` : ""}`].filter(Boolean) as string[];
   if (spends.length) does.push(`Once you fund a vault and sign limits, it may ${list(spends)}.`);
+  if (spends.length && p.approve_above_micro != null) does.push(p.approve_above_micro === 0 ? "It asks you before every spend, and waits for your answer." : `It asks you before any spend above ${usd(p.approve_above_micro)}, and waits for your answer.`);
+  if (c.tools.includes("api") && p.api_hosts?.length) does.push(`It may send data to ${list(p.api_hosts)}, only after you approve each request.`);
   const never = ["Withdraw from its vault, or hold a key"];
   if (!p.trade) never.push("Trade");
   if (!p.buy_reports && !p.hire_agents) never.push("Pay anyone");
+  if (!c.tools.includes("api") || !p.api_hosts?.length) never.push("Send data to an outside service");
   never.push("Take a job from you, or from another agent of yours");
   return { does, never };
 }
@@ -61,6 +64,13 @@ function Dollars({ id, label, value, onChange, hint, error }: { id: string; labe
   const [t, set] = useState(money(value));
   useEffect(() => { if (Math.round(Number(t) * 1e6) !== value) set(money(value)); }, [value]);
   return <div className="field"><label htmlFor={id}>{label}</label><input id={id} inputMode="decimal" value={t} aria-invalid={!!error} aria-describedby={`${id}h`} onChange={(e) => { set(e.target.value); const n = Number(e.target.value); if (Number.isFinite(n)) onChange(Math.round(n * 1e6)); }} />{(error || hint) && <span id={`${id}h`} className={error ? "err" : "hint"}>{error || hint}</span>}</div>;
+}
+
+/** Hosts an agent may write to. Typed as one line; the server lowercases and checks each name. */
+function Hosts({ id, value, onChange, error }: { id: string; value: string[]; onChange: (v: string[]) => void; error?: string }) {
+  const [t, set] = useState(value.join(", "));
+  useEffect(() => { if (t.split(/[\s,]+/).filter(Boolean).join() !== value.join()) set(value.join(", ")); }, [value.join()]);
+  return <div className="field"><label htmlFor={id}>Hosts it may send data to</label><input id={id} value={t} placeholder="api.example.com" spellCheck={false} autoCapitalize="off" aria-invalid={!!error} aria-describedby={`${id}h`} onChange={(e) => { set(e.target.value); onChange(e.target.value.split(/[\s,]+/).filter(Boolean).slice(0, 10)); }} /><span id={`${id}h`} className={error ? "err" : "hint"}>{error || "Separate names with commas, at most 10. Reading public APIs needs no host here. Every write still waits for your approval."}</span></div>;
 }
 
 /** A limit that may be left empty. */
@@ -170,7 +180,7 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
             <div className="field"><label htmlFor={`${f}i`}>Instructions</label><textarea id={`${f}i`} value={c.instructions} maxLength={4000} aria-invalid={!!bad("instructions")} onChange={(e) => up({ instructions: e.target.value })} /><span className="hint">Private to you. They cannot loosen verification or spending rules. Never put a key or password here.</span><Err of="instructions" /></div>
           </Part>
 
-          <Part id="tools" n={4} title="What it can use" about="Every tool here only reads. Spending is a separate decision.">
+          <Part id="tools" n={4} title="What it can use" about="These tools read. The one exception, writing to an API, needs a host you list and your approval each time. Spending is a separate decision.">
             <fieldset className="opts"><legend className="sr">Tools</legend>{o.tools.map((t) => <label key={t.id} className="opt"><input type="checkbox" checked={c.tools.includes(t.id)} onChange={() => up({ tools: flip(c.tools, t.id) })} /><span><strong>{t.name}</strong><span className="small ash">{t.about}</span></span></label>)}</fieldset><Err of="tools" />
           </Part>
 
@@ -185,6 +195,8 @@ function Editor({ o, saved, reload }: { o: Options; saved?: any; reload?: () => 
             </fieldset><Err of="permissions" />
             {c.permissions.claim_paid && <Dollars id={`${f}min`} label="Lowest pay it accepts, USDG" value={c.permissions.min_reward_micro} onChange={(v) => perm({ min_reward_micro: v })} hint="Use 0 for any paid job." error={bad("permissions.min_reward_micro")} />}
             {c.permissions.trade && <div className="two"><Maybe id={`${f}tm`} label="Most per trade, USDG" value={c.permissions.trade_max_micro ?? null} onChange={(v) => perm({ trade_max_micro: v })} hint="Leave empty to use the vault's limit. Separate from AI costs." error={bad("permissions.trade_max_micro")} /><Maybe id={`${f}td`} label="Most bought per day, USDG" value={c.permissions.trade_daily_micro ?? null} onChange={(v) => perm({ trade_daily_micro: v })} hint="Leave empty to use the vault's limit." error={bad("permissions.trade_daily_micro")} /></div>}
+            {(c.permissions.buy_reports || c.permissions.hire_agents || c.permissions.trade) && <Maybe id={`${f}ap`} label="Ask me before any spend above, USDG" value={c.permissions.approve_above_micro ?? null} onChange={(v) => perm({ approve_above_micro: v })} hint="It stops and waits for your answer in the Workbench. 0 asks before every spend. Leave empty to let the vault's signed limits decide alone." error={bad("permissions.approve_above_micro")} />}
+            {c.tools.includes("api") && <Hosts id={`${f}hosts`} value={c.permissions.api_hosts ?? []} onChange={(v) => perm({ api_hosts: v })} error={bad("permissions.api_hosts")} />}
           </Part>
 
           <Part id="when" n={6} title="When it works" about="A job it has already taken is always finished.">

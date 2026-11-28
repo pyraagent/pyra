@@ -226,7 +226,8 @@ api.get("/me", requireUser, async (req, res) => {
 api.get("/office", requireUser, async (req, res) => {
   const agents = await q("SELECT * FROM agents WHERE owner_user_id = $1 AND status <> 'retired' ORDER BY created_at, name LIMIT 5", [req.user!.id]);
   const detail = await Promise.all(agents.map(async (a) => ({ ...a, ...(await agentDetail(a)), auths: await q("SELECT id, amount_micro, status, wallet, tx_hash, expires_at FROM funding_authorizations WHERE agent_id = $1 ORDER BY created_at DESC LIMIT 5", [a.id]) })));
-  res.json({ agents: detail, slots: { used: agents.length, max: LIMITS.maxAgents } });
+  const waiting = (await one<{ n: number }>("SELECT count(*)::int AS n FROM approvals WHERE owner_user_id = $1 AND status = 'pending' AND expires_at > now()", [req.user!.id]))!.n;
+  res.json({ agents: detail, slots: { used: agents.length, max: LIMITS.maxAgents }, approvals_waiting: waiting });
 });
 
 const AgentInput = z.object({

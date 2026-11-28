@@ -142,7 +142,8 @@ test("docs state the note, the rates and every charging rule", async ({ page }) 
   await page.goto("/docs#billing");
   const s = page.locator("#billing");
   await expect(s).toContainText(NOTE);
-  await expect(s.locator("tbody tr")).toHaveCount(3 + 8);
+  await expect(s.locator("tbody tr")).toHaveCount(3 + 9);
+  await expect(s).toContainText("A model call that ran code in the sandbox");
   await expect(s).toContainText("Verification of submitted work");
   await expect(page.locator("#status")).toContainText("AI billing");
 });

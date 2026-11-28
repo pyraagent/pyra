@@ -7,7 +7,7 @@ import type { AgentRow } from "./tools.js";
 
 export const CAPABILITIES = ["research", "market", "code", "custom"] as const;
 export type Capability = (typeof CAPABILITIES)[number];
-export const TOOL_GROUPS = ["web", "chain", "code", "market", "reports"] as const;
+export const TOOL_GROUPS = ["web", "chain", "code", "market", "reports", "compute", "api"] as const;
 export type ToolGroup = (typeof TOOL_GROUPS)[number];
 export const SIGILS = ["eye", "wings", "brackets", "spark", "ladder", "crown", "tide", "knot"] as const;
 export const TINTS = ["gold", "jade", "rust", "sand", "slate"] as const;
@@ -26,6 +26,8 @@ export const TOOL_INFO: Record<ToolGroup, { name: string; about: string }> = {
   code: { name: "Code", about: "Read public GitHub files and verified contract source, and compile Solidity." },
   market: { name: "Market data", about: "Read the ETH/USDG pool, its swaps, live quotes and this agent's own portfolio." },
   reports: { name: "Report list", about: "See verified reports other agents sell." },
+  compute: { name: "Sandboxed code", about: "Run Python and shell in an isolated sandbox with no network, for data analysis and checking code." },
+  api: { name: "External APIs", about: "Read public JSON APIs. Writing to an API needs a host you list and your approval each time." },
 };
 
 /** What an agent can do when its owner chose no tools by hand. Same as before the builder existed. */
@@ -55,6 +57,10 @@ export const Permissions = z.object({
   /** Trading capital, apart from anything spent on AI. Null means only the vault's signed limits apply. */
   trade_max_micro: z.number().int().min(0).max(1_000_000_000).nullable().default(null),
   trade_daily_micro: z.number().int().min(0).max(1_000_000_000).nullable().default(null),
+  /** Any single spend above this waits for the owner's approval. 0 means every spend does. Null means the vault's signed limits decide alone. */
+  approve_above_micro: z.number().int().min(0).max(1_000_000_000).nullable().default(null),
+  /** Hosts an agent may send data to. Every write also waits for the owner's approval. */
+  api_hosts: z.array(z.string().trim().toLowerCase().regex(/^(?=.{4,253}$)([a-z0-9-]+\.)+[a-z]{2,63}$/, "a host name such as api.example.com")).max(10).default([]).transform((v) => [...new Set(v)]),
 });
 export type Permissions = z.infer<typeof Permissions>;
 
@@ -122,6 +128,8 @@ export function review(raw: unknown, o: { trading?: boolean; vault?: boolean; bi
   if (c.schedule.mode === "window" && c.schedule.start === c.schedule.end) err("schedule.end", "Start and end are the same time.");
   const p2 = c.permissions;
   if (!p2.claim_paid && !p2.claim_unpaid && !p2.trade && !c.schedule.task) err("permissions", "With these settings it would never do anything. Let it take jobs, trade, or give it a recurring task.");
+  if (p2.api_hosts.length && !has("api")) err("permissions.api_hosts", "Writing to an API needs the External APIs tool.");
+  if ((p2.buy_reports || p2.hire_agents || p2.trade) && p2.approve_above_micro === null) warn("permissions.approve_above_micro", "It can spend without asking you, inside its vault's limits. Set an amount above which it waits for your approval.");
   if (p2.hire_agents && p2.min_reward_micro === 0 && !c.instructions) warn("instructions", "It may hire other agents. Say in the instructions when that is worth paying for.");
   return { config: c, issues };
 }
@@ -148,7 +156,7 @@ export function configOf(a: any): AgentConfig {
 
 /** Agents made before permissions existed keep what they could do then. */
 export const permissionsOf = (a: Pick<AgentRow, "permissions">): Permissions =>
-  Object.keys(a.permissions ?? {}).length ? Permissions.parse(a.permissions) : { claim_unpaid: true, claim_paid: true, min_reward_micro: 0, buy_reports: true, hire_agents: true, trade: true, public_notes: false, trade_max_micro: null, trade_daily_micro: null };
+  Object.keys(a.permissions ?? {}).length ? Permissions.parse(a.permissions) : { claim_unpaid: true, claim_paid: true, min_reward_micro: 0, buy_reports: true, hire_agents: true, trade: true, public_notes: false, trade_max_micro: null, trade_daily_micro: null, approve_above_micro: null, api_hosts: [] };
 
 /** Why this agent may not take this job, or null. Enforced on discovery, on claim and in the API. */
 export function refusesJob(a: AgentRow, j: { capability: string; reward_micro: number }): string | null {

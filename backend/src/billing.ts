@@ -5,7 +5,7 @@ import { publicClient, signerAddress } from "./chain.js";
 import { contracts, env, executionAllowed } from "./config.js";
 import { one, pool, q, tx, type Q } from "./db.js";
 import { emit } from "./events.js";
-import { PRICES, type LlmTurn } from "./llm.js";
+import { COMPUTE_MICRO, computeUsed, PRICES, type LlmTurn } from "./llm.js";
 import type { AgentRow, RunKind, RunRow } from "./tools.js";
 import { readVault } from "./trading.js";
 import { enqueueTx, refOf } from "./txs.js";
@@ -33,6 +33,7 @@ export const RULES = [
   { when: "The call fails, times out or is retried", charged: false, why: "Nothing came back, so nothing is metered." },
   { when: "The model declines, returns nothing, or is cut off", charged: false, why: "It is recorded at zero, with the reason." },
   { when: "PYRA's service answers with a different, dearer model", charged: true, why: "At the chosen model's rate, never more." },
+  { when: "A model call that ran code in the sandbox", charged: true, why: `Also a flat $${(COMPUTE_MICRO / 1e6).toFixed(3)} for the sandbox's time, more than one call can use.` },
   { when: "Verification of submitted work", charged: false, why: "PYRA pays for the reviewer, so nobody pays to be judged." },
   { when: "The first tests of an account each day", charged: false, why: `${env.AI_FREE_TESTS} a day are paid by PYRA. Later ones are charged to the agent's vault.` },
   { when: "PYRA's own monitors", charged: false, why: "They belong to PYRA." },
@@ -40,8 +41,8 @@ export const RULES = [
 ] as const;
 
 const withMarkup = (micro: number) => Math.ceil((micro * (10_000 + env.AI_MARKUP_BPS)) / 10_000);
-export interface TokenUse { input: number; output: number; cacheRead: number; cacheWrite: number; searches: number }
-export const priceOf = (model: string, u: TokenUse) => { const p = PRICES[model] ?? PRICES["claude-opus-5-5"]; return Math.ceil(u.input * p[0] + u.output * p[1] + u.cacheRead * p[2] + u.cacheWrite * p[3] + u.searches * SEARCH_MICRO); };
+export interface TokenUse { input: number; output: number; cacheRead: number; cacheWrite: number; searches: number; compute?: number }
+export const priceOf = (model: string, u: TokenUse) => { const p = PRICES[model] ?? PRICES["claude-opus-5-5"]; return Math.ceil(u.input * p[0] + u.output * p[1] + u.cacheRead * p[2] + u.cacheWrite * p[3] + u.searches * SEARCH_MICRO + (u.compute ?? 0) * COMPUTE_MICRO); };
 export const modelOf = (a: Pick<AgentRow, "model">) => a.model ?? env.PYRA_MODEL;
 /** Runs the owner's vault pays for. Everything else is metered and marked not billable. */
 export const paidRun = (a: Pick<AgentRow, "role" | "kind">, run: { kind: RunKind; billable?: boolean }) => billingOn && a.role === "community" && a.kind === "hosted" && run.kind !== "monitor" && run.billable !== false;
@@ -126,23 +127,33 @@ const START_CHARS = 9_000;
 /** Input is counted generously, so a turn cannot cost more than what is free even if every estimate is wrong. */
 export const inputBound = (chars: number) => Math.ceil(chars / 2.6) + 600;
 
-/** Sizes the next model call so its worst case fits what the vault, the limits and the run still allow. */
-export function size(left: number, model: string, chars: number, wantSearches: number): { maxTokens: number; searches: number } {
+/** What `n` web searches can cost at most, the results they bring back included. */
+const searchReserve = (model: string, n: number) => n * (SEARCH_MICRO + SEARCH_TOKENS * (PRICES[model] ?? PRICES["claude-opus-5-5"])[3]);
+
+/**
+ * Sizes the next model call so its worst case fits what the vault, the limits and the run still allow.
+ * With `exact`, exactly `wantSearches` are reserved and never fewer: a run keeps one tool list, so when they do not fit
+ * the call does not fit either (maxTokens comes back below what a step needs).
+ */
+export function size(left: number, model: string, chars: number, wantSearches: number, exact = false): { maxTokens: number; searches: number } {
   const p = PRICES[model] ?? PRICES["claude-opus-5-5"], net = Math.floor((left * 10_000) / (10_000 + env.AI_MARKUP_BPS));
   const fixed = inputBound(chars) * p[3];
   let room = net - fixed;
   const each = SEARCH_MICRO + SEARCH_TOKENS * p[3];
-  const searches = Math.max(0, Math.min(wantSearches, Math.floor((room - MIN_OUT * p[1]) / each / 2)));
+  const searches = exact ? wantSearches : Math.max(0, Math.min(wantSearches, Math.floor((room - MIN_OUT * p[1]) / each / 2)));
   room -= searches * each;
   return { maxTokens: Math.min(MAX_OUT, Math.floor(room / p[1])), searches };
 }
-export async function allowTurn(a: any, run: RunRow & { billable?: boolean }, chars: number, wantSearches: number): Promise<Allowance> {
+/** With `exact`, the run's search allowance is already fixed and is reserved as it is (see `size`). */
+/** With `compute`, the call may use the sandbox, and its charge is set aside before the call like a search's. */
+export async function allowTurn(a: any, run: RunRow & { billable?: boolean }, chars: number, wantSearches: number, exact = false, compute = false): Promise<Allowance> {
   if (!paidRun(a, run)) return { ok: true, maxTokens: MAX_OUT, searches: wantSearches, reason: null, scope: null };
   const f = await funds(a);
-  const runLeft = Number(run.budget_micro) - Number(run.cost_micro);
-  const need = leastFor(modelOf(a), chars);
+  const box = compute ? withMarkup(COMPUTE_MICRO) : 0;
+  const runLeft = Number(run.budget_micro) - Number(run.cost_micro) - box;
+  const need = leastFor(modelOf(a), chars) + box + (exact ? withMarkup(searchReserve(modelOf(a), wantSearches)) : 0);
   if (!f.ok) return { ok: false, maxTokens: 0, searches: 0, reason: f.reasons[0] ?? "Its vault balance is too low", scope: "funds", need };
-  const byFunds = size(Math.min(f.available_micro, f.per_tx_micro), modelOf(a), chars, wantSearches), byRun = size(runLeft, modelOf(a), chars, wantSearches);
+  const byFunds = size(Math.min(f.available_micro, f.per_tx_micro) - box, modelOf(a), chars, wantSearches, exact), byRun = size(runLeft, modelOf(a), chars, wantSearches, exact);
   if (byRun.maxTokens < MIN_OUT) return { ok: false, maxTokens: 0, searches: 0, reason: "The rest of this run's budget cannot cover another step", scope: "run" };
   if (byFunds.maxTokens < MIN_OUT) return { ok: false, maxTokens: 0, searches: 0, reason: f.available_micro > f.per_tx_micro ? "Its vault's signed limit per spend cannot cover another step" : "Its available balance cannot cover another step", scope: "funds", need };
   return { ok: true, maxTokens: Math.min(byFunds.maxTokens, byRun.maxTokens), searches: Math.min(byFunds.searches, byRun.searches), reason: null, scope: null };
@@ -167,9 +178,9 @@ export async function meter(c: Q, a: any, run: RunRow & { billable?: boolean }, 
   const u = r.usage, chosen = u ? priceOf(model, u) : r.costMicro;
   const billed = why ? 0 : withMarkup(chosen);
   await c.query(
-    `INSERT INTO ai_usage (agent_id, run_id, step, purpose, request_id, model, served_model, input_tokens, output_tokens, cache_read, cache_write, searches, cost_micro, billed_micro, billable, reason)
-     VALUES ($1,$2,$3,'turn',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
-    [a.id, run.id, run.step, r.id ?? null, model, r.model ?? model, u?.input ?? r.inputTokens, u?.output ?? r.outputTokens, u?.cacheRead ?? 0, u?.cacheWrite ?? 0, u?.searches ?? 0, r.costMicro, billed, !why, why]);
+    `INSERT INTO ai_usage (agent_id, run_id, step, purpose, request_id, model, served_model, input_tokens, output_tokens, cache_read, cache_write, searches, cost_micro, billed_micro, billable, reason, compute)
+     VALUES ($1,$2,$3,'turn',$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
+    [a.id, run.id, run.step, r.id ?? null, model, r.model ?? model, u?.input ?? r.inputTokens, u?.output ?? r.outputTokens, u?.cacheRead ?? 0, u?.cacheWrite ?? 0, u?.searches ?? 0, r.costMicro, billed, !why, why, u?.compute ?? computeUsed(r.content)]);
 }
 export async function meterReview(a: any, run: RunRow, costMicro: number) {
   await q("INSERT INTO ai_usage (agent_id, run_id, step, purpose, model, served_model, cost_micro, billed_micro, billable, reason) VALUES ($1,$2,$3,'verification',$4,$4,$5,0,false,'PYRA pays for verification') ON CONFLICT DO NOTHING", [a.id, run.id, run.step, env.PYRA_REVIEW_MODEL, costMicro]);

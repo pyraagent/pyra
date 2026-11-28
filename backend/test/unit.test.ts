@@ -5,7 +5,9 @@ import { AiCap, capped, worstOf } from "../src/aicap.js";
 import { PRICES, RetryableLlmError } from "../src/llm.js";
 import { describe, expect, it } from "vitest";
 import { agentIdToBytes32, bytes32ToAgentId } from "../src/indexer.js";
-import { compileSolidity, EvidenceRef, htmlToText, isBlockedIp, RpcRef, safeGet } from "../src/evidence.js";
+import { BaseError, ContractFunctionExecutionError, ContractFunctionRevertedError, ContractFunctionZeroDataError, encodeErrorResult, HttpRequestError, parseAbi } from "viem";
+import { callOutcome, compileSolidity, EvidenceRef, htmlToText, isBlockedIp, RpcRef, safeGet } from "../src/evidence.js";
+import { canon, excerpt } from "../src/verify.js";
 import { computeScore } from "../src/score.js";
 import { spotFromSqrt } from "../src/chain.js";
 
@@ -27,6 +29,41 @@ describe("evidence references", () => {
     expect(RpcRef.safeParse({ method: "tx", hash: "0x1" }).success).toBe(false);
     expect(RpcRef.safeParse({ method: "eth_sendTransaction" }).success).toBe(false);
     expect(EvidenceRef.safeParse({ kind: "source", repo: "a/../../b" }).success).toBe(false);
+  });
+  it("accepts a signature written without its keyword, and leaves one written with it alone", () => {
+    const at = "0x0000000000000000000000000000000000000001";
+    expect((RpcRef.parse({ method: "call", address: at, signature: "symbol() view returns (string)" }) as any).signature).toBe("function symbol() view returns (string)");
+    expect((RpcRef.parse({ method: "call", address: at, signature: " function symbol() view returns (string)" }) as any).signature).toBe("function symbol() view returns (string)");
+    expect((RpcRef.parse({ method: "logs", address: at, event: "Transfer(address indexed from, address indexed to, uint256 value)", from_block: "1", to_block: "2" }) as any).event).toBe("event Transfer(address indexed from, address indexed to, uint256 value)");
+    expect(RpcRef.safeParse({ method: "block", block: "latest" }).success).toBe(false);
+  });
+  it("keeps what the chain said when a view call fails, and nothing a node may word differently", () => {
+    const abi = parseAbi(["function owner() view returns (address)", "error NotAllowed(uint256 code)"]);
+    const wrap = (cause: BaseError) => new ContractFunctionExecutionError(cause, { abi, functionName: "owner", args: [], contractAddress: "0x0000000000000000000000000000000000000001" });
+    expect(callOutcome(wrap(new ContractFunctionRevertedError({ abi, functionName: "owner", message: "execution reverted" })))).toEqual({ outcome: "reverted", reason: null, error: null, errorArgs: null, selector: null });
+    const custom = encodeErrorResult({ abi, errorName: "NotAllowed", args: [7n] });
+    expect(callOutcome(wrap(new ContractFunctionRevertedError({ abi, functionName: "owner", data: custom, message: "execution reverted: custom error" })))).toEqual({ outcome: "reverted", reason: null, error: "NotAllowed", errorArgs: [7n], selector: null });
+    const plain = encodeErrorResult({ abi: parseAbi(["error Error(string)"]), errorName: "Error", args: ["not allowed"] });
+    expect(callOutcome(wrap(new ContractFunctionRevertedError({ abi, functionName: "owner", data: plain })))).toMatchObject({ outcome: "reverted", reason: "not allowed", error: null });
+    expect(callOutcome(wrap(new ContractFunctionZeroDataError({ functionName: "owner" })))).toEqual({ outcome: "returned no data" });
+    expect(callOutcome(wrap(new HttpRequestError({ url: "https://rpc.invalid", status: 503 })))).toBeNull();
+    expect(callOutcome(new Error("timed out"))).toBeNull();
+  });
+});
+
+describe("matching quotes against evidence", () => {
+  it("keeps letter case in text and ignores it in hex", () => {
+    expect(canon('"result":  "Pyra"')).not.toBe(canon('"result": "PYRA"'));
+    expect(canon("to 0x6E2A35a7AD683cF634D91492D73bb7FF774c6919")).toBe(canon("to 0x6e2a35a7ad683cf634d91492d73bb7ff774c6919"));
+    expect(canon("“quoted” ‘x’ a‒b")).toBe("\"quoted\" 'x' a-b");
+  });
+  it("shows the reviewer the opening of a long record as well as the part around the quote", () => {
+    const content = JSON.stringify({ hash: "0xabc", from: "0xAb8D3528dac48aad8c3f11512c52f9b836be0cd0", to: "0x6E2A35a7AD683cF634D91492D73bb7FF774c6919", input: "0x" + "ab".repeat(1500), status: "success" }, null, 1);
+    const shown = excerpt(content, '"status": "success"');
+    expect(shown).toContain('"to": "0x6e2a35a7ad683cf634d91492d73bb7ff774c6919"');
+    expect(shown).toContain('"status": "success"');
+    expect(shown).toContain("[...]");
+    expect(excerpt('{"a": 1}')).toBe('{"a": 1}');
   });
   it("compiles real Solidity and reports real errors", async () => {
     const ok = (await compileSolidity("// SPDX-License-Identifier: MIT\npragma solidity ^0.8.0; contract A { function f() external pure returns (uint) { return 1; } }")) as any;

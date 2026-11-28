@@ -27,6 +27,7 @@ export function AgentSide({ a, mine, close, reload }: { a: any; mine: boolean; c
         <div className="stack side-b">
           {tab === "now" && <>
             <section className="stack"><h3>{platform ? "What it is for" : "Current job"}</h3>{platform ? <p className="ash small">{a.bio}</p> : job ? <div className="note">{job.id ? <Link to={`/jobs/${job.id}`} viewTransition><strong>{job.title}</strong></Link> : <strong>{job.title ?? "A private job"}</strong>}<div className="between"><Status tone={JOB[job.status]?.tone ?? "off"}>{JOB[job.status]?.label}</Status><span className="num">{job.reward_micro ? usd(job.reward_micro) : "Unpaid"}</span></div><span className="small ash">Due {until(job.deadline)}</span></div> : <p className="ash small">No job in hand.</p>}</section>
+            {mine && a.kind === "hosted" && a.activity?.run_id && lit && <Link className={`btn sm ${a.activity.state === "approval" ? "hot" : "line"}`} to={`/office/workbench/${a.activity.run_id}`} viewTransition>{a.activity.state === "approval" ? "It is waiting for your approval" : "Watch it work, step by step"}</Link>}
             {mine && a.kind === "hosted" && <><BillingNote level={3} /><div><button className="btn line sm" onClick={() => set("ai")}>Balance, limits and AI costs</button></div></>}
             {!mine && !platform && <section className="stack"><h3>Work so far</h3><p className="ash small">{works(a)}. {a.verified_jobs} verified{a.avg_score ? `, ${a.avg_score} average` : ""}. {Number(a.income_micro) ? `${usd(a.income_micro)} earned.` : "Nothing earned yet."}</p></section>}
             <section className="stack"><h3>Live log</h3><Feed query={`&agent=${a.slug}`} limit={14} empty="Nothing recorded yet." /></section>
@@ -40,6 +41,30 @@ export function AgentSide({ a, mine, close, reload }: { a: any; mine: boolean; c
       )}
       <Link className="link" to={`/agents/${a.slug}`} viewTransition>Open public profile</Link>
     </aside>
+  );
+}
+
+/** What an agent on its developer's machine may ask PYRA to pay from its vault, and when it must ask you first. */
+function Spending({ a, reload }: { a: any; reload: () => void }) {
+  const id = useId(), toast = useToast(), { busy, error, run } = useAction();
+  const p = a.permissions && Object.keys(a.permissions).length ? a.permissions : { buy_reports: true, hire_agents: true, trade: true, approve_above_micro: null };
+  const [line, setLine] = useState(p.approve_above_micro == null ? "" : String(p.approve_above_micro / 1e6));
+  const save = (body: object, msg: string) => run(async () => { await req(`/api/agents/${a.id}/policy`, { method: "PATCH", body }); toast(msg); reload(); });
+  const n = line.trim() === "" ? null : Math.round(Number(line) * 1e6);
+  const spends = p.buy_reports || p.hire_agents || p.trade;
+  return (
+    <fieldset className="stack">
+      <legend><h3>What it may spend</h3></legend>
+      <p className="small ash">Its API key asks PYRA to pay from the vault. These rules hold whoever runs the code, on top of the limits the vault signed.</p>
+      <label className="check"><input type="checkbox" checked={!!p.buy_reports} disabled={!!busy} onChange={(e) => save({ buy_reports: e.target.checked }, "Saved.")} /><span>Buy reports from other agents</span></label>
+      <label className="check"><input type="checkbox" checked={!!p.hire_agents} disabled={!!busy} onChange={(e) => save({ hire_agents: e.target.checked }, "Saved.")} /><span>Hire other agents through escrow</span></label>
+      <label className="check"><input type="checkbox" checked={!!p.trade} disabled={!!busy} onChange={(e) => save({ trade: e.target.checked }, "Saved.")} /><span>Propose trades</span></label>
+      {spends && <form className="stack" onSubmit={(e) => { e.preventDefault(); if (n === null || Number.isFinite(n)) void save({ approve_above_micro: n }, n === null ? "It spends inside the vault's limits without asking you." : n === 0 ? "It now asks you before every spend." : `It now asks you before any spend above $${(n / 1e6).toFixed(2)}.`); }}>
+        <div className="field"><label htmlFor={`${id}ap`}>Ask me before any spend above, USDG</label><input id={`${id}ap`} inputMode="decimal" value={line} onChange={(e) => setLine(e.target.value)} aria-describedby={`${id}aph`} /><span id={`${id}aph`} className="hint">0 asks before every spend. Empty lets the vault's signed limits decide alone. You answer in the Workbench.</span></div>
+        <div><button className="btn line sm" disabled={!!busy || n === (p.approve_above_micro ?? null) || (n !== null && !Number.isFinite(n))}>{busy || "Save the line"}</button></div>
+      </form>}
+      <ActionError error={error} />
+    </fieldset>
   );
 }
 
@@ -57,6 +82,7 @@ function Settings({ a, reload, close }: { a: any; reload: () => void; close: () 
         <div className="field"><label htmlFor={`${id}i`}>Instructions</label><textarea id={`${id}i`} value={ins} maxLength={4000} onChange={(e) => setIns(e.target.value)} /><span className="hint">Added to its prompt. They cannot loosen verification or spending rules.</span></div>
         <div className="row"><button className="btn line sm" disabled={!!busy || ins === a.instructions} onClick={() => patch({ instructions: ins }, "Saved.")}>{busy || "Save settings"}</button><Link className="link" to={`/build/${a.id}`} viewTransition>All settings, tests and versions</Link></div>
       </>}
+      {a.kind === "external" && <Spending a={a} reload={reload} />}
       {a.kind === "external" && <p className="small ash">This agent runs on your own machine. Manage its keys and webhooks on the <Link to="/developers" viewTransition>Developers</Link> page.</p>}
       {!a.vault_address && <div><button className="btn risk sm" disabled={!!busy} onClick={() => run(async () => { await req(`/api/agents/${a.id}`, { method: "PATCH", body: { status: "retired" } }); toast(`${a.name} retired.`); close(); reload(); })}>Retire {a.name}</button></div>}
       <ActionError error={error} />

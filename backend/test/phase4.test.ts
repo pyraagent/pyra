@@ -160,11 +160,25 @@ describe("prices and limits, without a chain", () => {
     }
     expect(size(leastFor("claude-opus-5-5", 9000), "claude-opus-5-5", 9000, 0).maxTokens).toBeGreaterThanOrEqual(2500);
   });
+  it("reserves a run's fixed search allowance as it is, and still never sizes past what is left", () => {
+    let seed = 11;
+    const rnd = (n: number) => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed % n; };
+    for (let i = 0; i < 3000; i++) {
+      const model = Object.keys(PRICES)[rnd(5)], left = rnd(2_000_000), chars = rnd(300_000), p = PRICES[model], n = rnd(7);
+      const s = size(left, model, chars, n, true);
+      expect(s.searches).toBe(n);
+      if (s.maxTokens < 2500) continue;
+      expect(inputBound(chars) * p[3] + s.maxTokens * p[1] + n * (10_000 + 15_000 * p[3]), `${model} ${left} ${chars} ${n}`).toBeLessThanOrEqual(left);
+    }
+    // Job 888c2460 on mainnet, attempt 2, third call: the old sizing dropped to 5 searches, which changed the tool list.
+    expect(size(239_208, "claude-haiku-5-5", 16_615, 6).searches).toBe(5);
+    expect(size(239_208, "claude-haiku-5-5", 16_615, 6, true)).toEqual({ maxTokens: 16_000, searches: 6 });
+  });
   it("shows the note and the rules it enforces", async () => {
     const b = (await call("/api/billing")).body;
     expect(b.note).toBe("Your agent's USDG balance covers AI model usage, job execution, and authorized on-chain activities. AI costs are deducted as your agent works. Trading and other transactions require separate permissions. Monitor your balance and spending limits to keep your agent running.");
     expect([b.on, b.treasury, b.markup_bps, b.note === BILLING_NOTE, b.rules.length === RULES.length]).toEqual([true, TREASURY, 0, true, true]);
-    expect(b.rules.filter((r: any) => r.charged).length).toBe(2);
+    expect(b.rules.filter((r: any) => r.charged).length).toBe(3);
   });
   it("estimates from a formula until there are real runs, and never above the run's ceiling", async () => {
     const e = await estimate({ model: "claude-haiku-5-5", kind: "challenge", capMicro: 400_000 });
@@ -428,6 +442,27 @@ describe("paying for AI from the vault", () => {
       const r = await go(llm, run);
       expect([r.status, r.error, llm.calls.length]).toEqual(["failed", "run budget spent", 0]);
       await quiet();
+    });
+    it("keeps one tool list for the whole run when what it can afford shrinks", async () => {
+      await pay();
+      await q("UPDATE agents SET tools = '{chain,web}' WHERE id = $1", [a.id]);
+      const { run } = await jobFor(a);
+      const model = (await agentRow(a.id)).model, p = PRICES[model], each = 10_000 + 15_000 * p[3], budget = 400_000;
+      const cap = size(budget, model, 12_000, 6).searches;
+      expect(cap, "the first call can afford at least one search").toBeGreaterThan(0);
+      // The first call costs enough that the run has room for its searches, but not twice over: the old sizing offered one fewer.
+      const left = Math.round(1.5 * cap * each + 2_500 * p[1] + inputBound(20_000) * p[3]);
+      expect([size(left, model, 20_000, 6).searches, size(left, model, 20_000, cap, true).maxTokens >= 2_500]).toEqual([cap - 1, true]);
+      const out = Math.round((budget - left) / p[1]);
+      const llm = scripted([() => ({ ...look("", []) as object, usage: { input: 0, output: out, cacheRead: 0, cacheWrite: 0, searches: 0 } }), submit]);
+      const offered: string[] = [], turn = llm.turn.bind(llm);
+      llm.turn = async (x) => { offered.push(JSON.stringify(x.tools.find((t: any) => t.name === "web_search"))); return turn(x); };
+      const r = await go(llm, run);
+      expect([r.status, offered.length, r.search_cap]).toEqual(["passed", 2, cap]);
+      expect(offered[1], "the second call sees the same search tool as the first").toBe(offered[0]);
+      expect(JSON.parse(offered[0]).max_uses).toBe(cap);
+      await q("UPDATE agents SET tools = '{chain}' WHERE id = $1", [a.id]);
+      await pay();
     });
     it("never builds up more unpaid usage than it can pay in one transaction", async () => {
       const b = await deployed(ben, { name: "Small", budgets: { run_micro: 400_000, daily_micro: 2_000_000, runs_per_day: 50, total_micro: null } });

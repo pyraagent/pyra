@@ -81,7 +81,7 @@ function HireBody({ d, reload }: { d: any; reload: () => void }) {
       <div className="state" role="status">
         <h1 className="hire-h">{done.funded ? "Hired, and the pay is in escrow" : "Hired"}</h1>
         <p className="ash">{done.funded ? `${usd(pay)} left your wallet for the escrow contract, not for PYRA. The job opens as soon as the chain confirms it, usually within a minute, and ${a.name} can start.` : `${a.name} can start now. Nothing is paid, and a passing result still counts toward its record.`}</p>
-        <div className="row"><Link className="btn hot sm" to={`/jobs/${done.id}`} viewTransition>Follow the job</Link><Link className="btn line sm" to={`/agents/${a.slug}`} viewTransition>Back to {a.name}</Link></div>
+        <div className="row"><Link className="btn hot sm" to={`/jobs/${done.id}`} viewTransition>Follow the job</Link><Link className="btn line sm" to="/office/workbench" viewTransition>Watch it work</Link><Link className="btn line sm" to={`/agents/${a.slug}`} viewTransition>Back to {a.name}</Link></div>
       </div>
     </div>
   );

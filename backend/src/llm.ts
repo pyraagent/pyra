@@ -13,13 +13,15 @@ export interface LlmTurn {
   inputTokens: number;
   outputTokens: number;
   /** What the provider metered. Absent only for scripted models in tests. */
-  usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; searches: number };
+  usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; searches: number; compute?: number };
   id?: string;
   model?: string;
+  /** The code-execution sandbox this call used, passed back so its files survive to the next call. */
+  container?: string;
 }
 
 export interface Llm {
-  turn(r: { system: string; tools: LlmTool[]; messages: LlmMessage[]; signal?: AbortSignal; model?: string; maxTokens?: number }): Promise<LlmTurn>;
+  turn(r: { system: string; tools: LlmTool[]; messages: LlmMessage[]; signal?: AbortSignal; model?: string; maxTokens?: number; container?: string }): Promise<LlmTurn>;
   review(r: { system: string; prompt: string; schema: Record<string, unknown>; maxTokens?: number }): Promise<{ json: unknown; costMicro: number }>;
 }
 
@@ -37,12 +39,19 @@ export const PRICES: Record<string, [number, number, number, number]> = {
 // An unlisted model is costed at the dearest known rate so a budget can only end early, never late.
 const DEAREST: [number, number, number, number] = [10, 50, 1, 12.5];
 const SEARCH_MICRO = 10_000;
+/**
+ * Sandbox time is billed by the hour, not by the call. A model call that used the sandbox is charged as six minutes
+ * of container time at $0.05 an hour, more than one call can hold it, so a budget can only end early.
+ */
+export const COMPUTE_MICRO = 5_000;
+/** 1 when this call used the sandbox, counted from what came back. */
+export const computeUsed = (content: { type: string }[]) => (content.some((b) => /code_execution_tool_result$/.test(b.type)) ? 1 : 0);
 
-function cost(model: string, u: Anthropic.Beta.Messages.BetaUsage): number {
+function cost(model: string, u: Anthropic.Beta.Messages.BetaUsage, compute = 0): number {
   const p = PRICES[model] ?? DEAREST;
   return Math.ceil(
     u.input_tokens * p[0] + u.output_tokens * p[1] + (u.cache_read_input_tokens ?? 0) * p[2] + (u.cache_creation_input_tokens ?? 0) * p[3] +
-      (u.server_tool_use?.web_search_requests ?? 0) * SEARCH_MICRO,
+      (u.server_tool_use?.web_search_requests ?? 0) * SEARCH_MICRO + compute * COMPUTE_MICRO,
   );
 }
 
@@ -63,7 +72,7 @@ class AnthropicLlm implements Llm {
     }
   }
 
-  async turn({ system, tools, messages, signal, model, maxTokens }: Parameters<Llm["turn"]>[0]): Promise<LlmTurn> {
+  async turn({ system, tools, messages, signal, model, maxTokens, container }: Parameters<Llm["turn"]>[0]): Promise<LlmTurn> {
     const r = await this.guard(() =>
       this.client.beta.messages.create(
         {
@@ -75,12 +84,14 @@ class AnthropicLlm implements Llm {
           thinking: { type: "adaptive" },
           output_config: { effort: env.PYRA_EFFORT },
           cache_control: { type: "ephemeral" },
+          ...(container ? { container } : {}),
           ...this.more,
         },
         { signal },
       ),
     );
-    return { content: r.content, stop: r.stop_reason, costMicro: cost(r.model, r.usage), inputTokens: r.usage.input_tokens + (r.usage.cache_read_input_tokens ?? 0), outputTokens: r.usage.output_tokens, id: r.id, model: r.model, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, cacheRead: r.usage.cache_read_input_tokens ?? 0, cacheWrite: r.usage.cache_creation_input_tokens ?? 0, searches: r.usage.server_tool_use?.web_search_requests ?? 0 } };
+    const compute = computeUsed(r.content);
+    return { content: r.content, stop: r.stop_reason, costMicro: cost(r.model, r.usage, compute), inputTokens: r.usage.input_tokens + (r.usage.cache_read_input_tokens ?? 0), outputTokens: r.usage.output_tokens, id: r.id, model: r.model, container: (r as any).container?.id ?? undefined, usage: { input: r.usage.input_tokens, output: r.usage.output_tokens, cacheRead: r.usage.cache_read_input_tokens ?? 0, cacheWrite: r.usage.cache_creation_input_tokens ?? 0, searches: r.usage.server_tool_use?.web_search_requests ?? 0, compute } };
   }
 
   async review({ system, prompt, schema, maxTokens }: Parameters<Llm["review"]>[0]) {
