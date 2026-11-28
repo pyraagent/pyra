@@ -3,10 +3,13 @@
  * It never starts, stops or touches PostgreSQL, the web server or anything it did not start itself.
  */
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync } from "node:fs";
-import { createServer } from "node:net";
+import { appendFileSync, mkdirSync, readFileSync, renameSync, statSync, unlinkSync } from "node:fs";
+import { connect, createServer } from "node:net";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
+
+/** Whether anything is listening on a control socket. A refused or missing one is not. */
+const answers = (path) => new Promise((r) => { const c = connect(path, () => { c.destroy(); r(true); }); c.on("error", () => r(false)); });
 
 const DEFAULTS = {
   backoffMin: 1_000, backoffMax: 30_000, // pause before a restart, doubling while it keeps failing
@@ -44,7 +47,10 @@ export class Supervisor {
   say(t) { this.log.line(t); }
   endedWell() { try { const l = readFileSync(this.log.file, "utf8").trimEnd().split("\n").filter((x) => !/not started:/.test(x)).at(-1) ?? ""; return !l || /supervisor stopped,/.test(l); } catch { return true; } }
 
-  /** The pipe is both the control channel and the proof that only one supervisor runs. Windows frees it when the process ends, however it ends. */
+  /**
+   * The pipe is both the control channel and the proof that only one supervisor runs. Windows frees it when the process ends, however it ends.
+   * A Unix socket file outlives a killed process, so there a taken path counts only if something still answers on it.
+   */
   async start() {
     this.server = createServer((c) => {
       let buf = "";
@@ -60,7 +66,13 @@ export class Supervisor {
         if (r.bye) this.after?.();
       });
     });
-    await new Promise((ok, no) => { this.server.once("error", (e) => no(e.code === "EADDRINUSE" ? new Error("a supervisor is already running") : e)); this.server.listen(this.pipe, ok); });
+    const listen = () => new Promise((ok, no) => { this.server.once("error", no); this.server.listen(this.pipe, ok); });
+    try { await listen(); } catch (e) {
+      if (e.code !== "EADDRINUSE") throw e;
+      if (process.platform === "win32" || (await answers(this.pipe))) throw new Error("a supervisor is already running");
+      unlinkSync(this.pipe);
+      await listen();
+    }
     this.server.on("error", (e) => this.say(`control channel: ${e.message}`));
     // Nothing can be written by a process that is ended from outside, so the next one says it.
     if (!this.endedWell()) this.say("the previous supervisor was ended from outside, and its services with it");
