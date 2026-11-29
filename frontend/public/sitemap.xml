@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://pyraagent.com/</loc></url>
+  <url><loc>https://pyraagent.com/agents</loc></url>
+  <url><loc>https://pyraagent.com/agents/new</loc></url>
+  <url><loc>https://pyraagent.com/build</loc></url>
+  <url><loc>https://pyraagent.com/offices</loc></url>
+  <url><loc>https://pyraagent.com/jobs</loc></url>
+  <url><loc>https://pyraagent.com/economy</loc></url>
+  <url><loc>https://pyraagent.com/leaderboard</loc></url>
+  <url><loc>https://pyraagent.com/terminal</loc></url>
+  <url><loc>https://pyraagent.com/developers</loc></url>
+  <url><loc>https://pyraagent.com/docs</loc></url>
+  <url><loc>https://pyraagent.com/openapi.json</loc></url>
+  <url><loc>https://pyraagent.com/llms.txt</loc></url>
+</urlset>
