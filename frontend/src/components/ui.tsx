@@ -32,6 +32,16 @@ export const Socials = ({ className = "" }: { className?: string }) => (
   </ul>
 );
 
+/** PYRA's listing on HEY Research Lab, with HEY's own logo (their site icon, unaltered). HEY tracks builder activity
+ *  from public sources: this says "Verified Builder" because that is what their page says, and nothing more. */
+export const HEY_URL = "https://heyresearch.xyz/project/pyra";
+export const HeyListing = ({ variant }: { variant: "bar" | "foot" }) => (
+  <a className={`hey-${variant}`} href={HEY_URL} target="_blank" rel="noopener noreferrer" aria-label="PYRA is a Verified Builder on HEY Research Lab (opens in a new tab)" title="Verified Builder on HEY Research Lab">
+    <img src="/brand/hey-research-lab-48.png" srcSet="/brand/hey-research-lab-48.png 1x, /brand/hey-research-lab-96.png 2x" width={variant === "bar" ? 24 : 36} height={variant === "bar" ? 24 : 36} alt="" decoding="async" draggable={false} />
+    {variant === "foot" && <span className="hey-t"><b>Verified Builder on HEY Research Lab</b><small>Builder activity read from public sources. Not a security audit.</small></span>}
+  </a>
+);
+
 /** Status is always shape plus word. A filled leaf is done, a ring is moving, a cross is failed, a bar is at rest. */
 export function Status({ tone, children }: { tone: "ok" | "bad" | "hot" | "off"; children: ReactNode }) {
   return (

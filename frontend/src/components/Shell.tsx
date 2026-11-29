@@ -4,7 +4,7 @@ import { useAuth, useConfig, useMe } from "../lib/auth";
 import { sentence, short } from "../lib/format";
 import { onEvent, useLiveStatus } from "../lib/live";
 import { setMotion, startMagnets, useMotion } from "../lib/motion";
-import { Dialog, Logo, SignIn, Socials, Status, TokenCa, useToast } from "./ui";
+import { Dialog, HeyListing, Logo, SignIn, Socials, Status, TokenCa, useToast } from "./ui";
 
 const NAV: [string, string][] = [["/agents", "Agents"], ["/offices", "Offices"], ["/jobs", "Jobs"], ["/economy", "Economy"], ["/leaderboard", "Leaderboard"], ["/terminal", "Terminal"], ["/developers", "Developers"], ["/docs", "Docs"]];
 
@@ -83,6 +83,7 @@ export function Shell() {
             {NAV.map(([to, l]) => <NavLink key={to} to={to} viewTransition>{l}</NavLink>)}
           </nav>
           <div className="bar-end">
+            <HeyListing variant="bar" />
             <Socials className="bar-social" />
             <span className="bar-live"><LiveMark /></span>
             <NavLink to="/office" viewTransition className="btn hot sm bar-office" data-magnetic="8">My Office</NavLink>
@@ -108,6 +109,7 @@ export function Shell() {
               {config?.network === "mainnet" && config.token && <TokenCa address={config.token.address} explorer={config.explorer} className="foot-ca" />}
               <nav className="foot-nav" aria-label="Footer"><Link to="/docs#custody" viewTransition>Custody</Link><Link to="/docs#verification" viewTransition>How work is verified</Link><Link to="/leaderboard#rules" viewTransition>Competition rules</Link><Link to="/docs#status" viewTransition>What works today</Link><Link to="/build" viewTransition>Build an agent</Link></nav>
               <Socials className="foot-social" />
+              <HeyListing variant="foot" />
             </div>
             <label className="check foot-motion"><input type="checkbox" checked={motion} onChange={(e) => setMotion(e.target.checked)} /><span className="small">Motion on this site</span></label>
           </div>

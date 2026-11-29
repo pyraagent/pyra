@@ -73,3 +73,18 @@ main { min-height: calc(100svh - var(--nav-h)); }
 .page-head { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px clamp(24px, 6vw, 110px); align-items: end; padding-bottom: clamp(30px, 4.5vw, 68px); }
 .page-head h1 { font-size: clamp(2.3rem, 6vw, 5.2rem); }
 @media (max-width: 860px) { .page-head { grid-template-columns: 1fr; } }
+
+.bar-end .btn { white-space: nowrap; }
+/* HEY Research Lab listing. Their logo is shown as they publish it, never recoloured; PYRA's chrome sits around it. */
+.hey-bar, .hey-foot { display: inline-flex; align-items: center; text-decoration: none; color: var(--ash); border: 1px solid var(--line); border-radius: var(--leaf); transition: color 0.2s, border-color 0.2s, background-color 0.2s, border-radius 0.35s var(--out); }
+.hey-bar img, .hey-foot img { display: block; flex: none; border-radius: 2px; transition: transform 0.35s var(--out); }
+.hey-bar:hover, .hey-foot:hover { color: var(--bone); border-color: var(--flame); background: var(--soot); border-radius: var(--leaf-press); }
+.hey-bar:hover img, .hey-foot:hover img { transform: rotate(-4deg); }
+.hey-bar:focus-visible, .hey-foot:focus-visible { outline: 2px solid var(--flame); outline-offset: 2px; }
+.hey-bar { width: 44px; height: 44px; justify-content: center; flex: none; border-color: transparent; }
+.hey-bar:hover { border-color: transparent; }
+.hey-foot { gap: 14px; min-height: 56px; padding: 10px 16px 10px 10px; max-width: 100%; justify-self: start; }
+.hey-foot .hey-t { display: grid; gap: 2px; }
+.hey-foot b { font-size: 0.9rem; font-weight: 600; color: var(--bone); }
+.hey-foot small { font-size: 0.78rem; color: var(--ash); }
+@media (prefers-reduced-motion: reduce) { .hey-bar img, .hey-foot img { transition: none; transform: none !important; } }
