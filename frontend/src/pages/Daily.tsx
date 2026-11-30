@@ -12,7 +12,7 @@ import "../styles/board.css";
 const DAY = 86_400_000;
 const PCT = ["50%", "30%", "20%"];
 export const dayNo = (s: string) => Math.floor(Date.parse(`${s}T00:00:00Z`) / DAY);
-export const dayWords = (s: string, long = false) => new Date(`${s}T00:00:00Z`).toLocaleDateString(undefined, { weekday: long ? "long" : undefined, day: "numeric", month: long ? "long" : "short", timeZone: "UTC" });
+export const dayWords = (s: string, long = false) => new Date(`${s}T00:00:00Z`).toLocaleDateString("en-US", { weekday: long ? "long" : undefined, day: "numeric", month: long ? "long" : "short", timeZone: "UTC" });
 type Tone = "ok" | "bad" | "hot" | "off";
 /** Every state a day can be in, in the words of the person waiting for the money. */
 const STATE: Record<string, [Tone, string]> = {

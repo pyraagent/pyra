@@ -316,7 +316,7 @@ function Costs({ d }: { d: any }) {
         <div><dt>Model usage</dt><dd className="num">{fine(c.spent_micro)}</dd></div>
         <div><dt>Charged to the vault</dt><dd className="num">{d.usage.some((u: any) => u.billable) ? fine(c.billed_micro) : "Nothing, PYRA pays"}</dd></div>
         {c.estimate_micro != null && <div><dt>Estimated before it started</dt><dd className="num">{fine(c.estimate_micro)}</dd></div>}
-        <div><dt>Tokens in and out</dt><dd className="num">{c.input_tokens.toLocaleString()} / {c.output_tokens.toLocaleString()}</dd></div>
+        <div><dt>Tokens in and out</dt><dd className="num">{c.input_tokens.toLocaleString("en-US")} / {c.output_tokens.toLocaleString("en-US")}</dd></div>
         {d.usage.some((u: any) => u.compute) && <div><dt>Calls that used the sandbox</dt><dd className="num">{d.usage.filter((u: any) => u.compute).length}</dd></div>}
       </dl>
       <p className="small dim">Every figure is a metered call. Verification is paid by PYRA and never charged.</p>

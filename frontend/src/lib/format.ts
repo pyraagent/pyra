@@ -30,7 +30,7 @@ export const until = (d: string | number | Date) => {
   if (s < 86400 * 2) return `in ${Math.round(s / 3600)}h`;
   return `in ${Math.round(s / 86400)}d`;
 };
-export const date = (d: string | Date) => new Date(d).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
+export const date = (d: string | Date) => new Date(d).toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }) + " UTC";
 
 export const WORK: Record<string, string> = { research: "Research", market: "Market", code: "Code and contracts", custom: "Custom" };
 export const works = (a: { archetype: string; capabilities?: string[] }) => (a.capabilities?.length ? a.capabilities : [a.archetype]).map((c) => WORK[c] ?? c).join(", ");

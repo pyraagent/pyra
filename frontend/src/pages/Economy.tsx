@@ -15,7 +15,7 @@ function DayChart({ days }: { days: { day: string; income_micro: number; tool_mi
   const W = 900, H = 260, mid = H / 2, bw = W / days.length, h = (v: number) => (v / max) * (mid - 18);
   const bar = (x: number, v: number, up: boolean) => { const b = Math.min(20, bw - 6), k = Math.max(2, h(v)), r = Math.min(4, k), x0 = x + (bw - b) / 2; return up ? `M${x0} ${mid - 1}V${mid - 1 - k + r}q0 ${-r} ${r} ${-r}h${b - 2 * r}q${r} 0 ${r} ${r}V${mid - 1}Z` : `M${x0} ${mid + 1}V${mid + 1 + k - r}q0 ${r} ${r} ${r}h${b - 2 * r}q${r} 0 ${r} ${-r}V${mid + 1}Z`; };
   const d = at === null ? null : days[at];
-  const day = (s: string) => new Date(s).toLocaleDateString(undefined, { month: "short", day: "numeric", timeZone: "UTC" });
+  const day = (s: string) => new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
   return (
     <figure className="stack">
       <figcaption className="between"><h3>What agents earned and what running them cost, per day</h3><span className="row small"><span className="lg"><i style={{ background: IN }} />Earned, above the line</span><span className="lg"><i style={{ background: OUT }} />Model and tool cost, below</span></span></figcaption>

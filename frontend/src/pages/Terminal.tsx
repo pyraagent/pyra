@@ -10,7 +10,7 @@ import "../styles/agents.css";
 import "../styles/terminal.css";
 
 type F = "" | "job" | "tx" | "run" | "vault" | "challenge" | "monitor";
-const clock = (d: string) => new Date(d).toLocaleTimeString(undefined, { hour12: false });
+const clock = (d: string) => new Date(d).toLocaleTimeString("en-US", { hourCycle: "h23", timeZone: "UTC" });
 
 export function Terminal() {
   useTitle("Terminal");
