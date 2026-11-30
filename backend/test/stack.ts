@@ -11,6 +11,12 @@ Object.assign(process.env, JSON.parse(readFileSync(new URL("./.env.test.json", i
   // BILLING=1 runs the same stack with AI billing on, paid to an address nobody holds a key for.
   ...(process.env.BILLING ? { AI_BILLING_TREASURY: "0x00000000000000000000000000000000000a1b11", AI_FREE_TESTS: "2" } : {}) });
 
+// LIVE_AI reads the provider key from backend/.env, the way test/live-sandbox.ts does. It is never printed.
+if (process.env.LIVE_AI && !process.env.ANTHROPIC_API_KEY) {
+  const line = readFileSync(new URL("../.env", import.meta.url), "utf8").split(/\r?\n/).find((l) => l.startsWith("ANTHROPIC_API_KEY="));
+  process.env.ANTHROPIC_API_KEY = line?.slice("ANTHROPIC_API_KEY=".length).trim().replace(/^["']|["']$/g, "");
+}
+
 const { importPKCS8, SignJWT } = await import("jose");
 const { createTestClient, http, publicActions } = await import("viem");
 const { generatePrivateKey, privateKeyToAccount } = await import("viem/accounts");
@@ -56,7 +62,15 @@ function bench(messages: any[]) {
 }
 const { createLlm } = await import("../src/llm.js");
 /** LIVE_AI=1 uses the real model on the fork. It costs real cents and is never part of the normal suites. */
-const live = process.env.LIVE_AI ? createLlm() : null;
+let live = process.env.LIVE_AI ? createLlm() : null;
+if (live) {
+  // A hard ceiling on what a live session can spend, counted in a file so a restart cannot reset it. LIVE_CAP_MICRO, default $0.30.
+  const { AiCap, capped } = await import("../src/aicap.js"), { tmpdir } = await import("node:os"), { join } = await import("node:path");
+  const cap = new AiCap(join(tmpdir(), "pyra-live-ai-cap.json"), Number(process.env.LIVE_CAP_MICRO ?? 300_000));
+  const { env } = await import("../src/config.js");
+  live = capped(live, cap, { turn: env.PYRA_MODEL, review: env.PYRA_REVIEW_MODEL });
+  console.log(`live AI on, ceiling $${(cap.cap / 1e6).toFixed(2)}, $${(cap.total() / 1e6).toFixed(4)} counted so far`);
+}
 startWorker(live ?? {
   async turn({ messages, tools }) {
     await slow(Number(process.env.STEP_MS ?? 1500));
@@ -70,6 +84,10 @@ startWorker(live ?? {
       return jobs.length ? call("claim_job", { job_id: pick.id, plan: "Read the address from the chain and report what is there." }) : call("finish", { reason: "nothing fits" });
     }
     if (names.includes("finish_test")) return messages.length === 1 && names.includes("chain_address") ? call("chain_address", { address: USDG }) : call("finish_test", { answer: "The USDG address holds contract code, according to one chain read at a pinned block." });
+    if (names.includes("publish_note")) {
+      const id = /evidence_id: ([0-9a-f-]{36})/.exec(text)?.[1];
+      return id ? call("publish_note", { title: "USDG is a live contract", body: "One chain read at a pinned block shows the USDG address holds contract code.", evidence_ids: [id] }) : call("chain_address", { address: USDG });
+    }
     if (!names.includes("submit_result")) return call("finish", { reason: "holding" });
     if (/Workbench check/.test(typeof messages[0].content === "string" ? messages[0].content : "")) return bench(messages);
     if (messages.length === 1) return call("chain_head", {});

@@ -9,7 +9,7 @@ import "../styles/workbench.css";
 type Tone = "ok" | "bad" | "hot" | "off";
 const LIVE = ["queued", "running", "verifying"];
 const RUN: Record<string, [Tone, string]> = { queued: ["hot", "Queued"], running: ["hot", "Working"], verifying: ["hot", "With the verifier"], passed: ["ok", "Passed"], failed: ["bad", "Failed"], aborted: ["off", "Stopped"], done: ["ok", "Done"] };
-const KIND: Record<string, string> = { job: "Job", test: "Owner's test", task: "Recurring task", discovery: "Reading the job board", market: "Market review", challenge: "Forecast" };
+const KIND: Record<string, string> = { job: "Job", test: "Owner's test", task: "Scheduled task", discovery: "Reading the job board", market: "Market review", challenge: "Forecast" };
 const TOOL: Record<string, string> = {
   update_plan: "Updated its plan", remember: "Kept a note", recall: "Searched its notes", chain_head: "Read the chain head", chain_transaction: "Read a transaction", chain_address: "Read an address", chain_call: "Called a view function", chain_logs: "Read event logs",
   fetch_url: "Fetched a page", api_request: "Called an API", contract_source: "Read contract source", github_file: "Read a GitHub file", compile_solidity: "Compiled Solidity", pool_state: "Read the pool", pool_swaps: "Read pool swaps", quote_swap: "Asked for a quote", portfolio: "Read its portfolio",
@@ -46,6 +46,7 @@ export function Workbench() {
             </>}
             {!!hired.length && <><h2 className={`wb-h${w.data.agents.length ? " wb-h2" : ""}`}>Agents you hired</h2><ol className="wb-runs">{hired.map((r) => <RunRow key={r.id} r={{ ...r, kind: "job" }} agent={{ name: r.agent }} on={r.id === pick} go={() => nav(`/office/workbench/${r.id}`, { viewTransition: true })} />)}</ol></>}
             <Kept />
+            <Link className="link small" to="/office/schedule" viewTransition>Scheduler</Link>
             <Link className="link small" to="/office" viewTransition>Back to the office</Link>
           </nav>
         </div>
@@ -65,7 +66,7 @@ function Head({ live }: { live?: number }) {
 }
 
 function Empty({ agents }: { agents: number }) {
-  return <div className="state"><h2>Nothing has run yet</h2><p className="ash">{agents ? "When one of your agents starts a job, a test or its recurring task, each step shows up here as it happens." : "Build an agent first. Its first test run appears here."}</p><Link className="btn line" to={agents ? "/office" : "/build"} viewTransition>{agents ? "Go to the office" : "Build an agent"}</Link></div>;
+  return <div className="state"><h2>Nothing has run yet</h2><p className="ash">{agents ? "When one of your agents starts a job, a test or its scheduled task, each step shows up here as it happens." : "Build an agent first. Its first test run appears here."}</p><Link className="btn line" to={agents ? "/office" : "/build"} viewTransition>{agents ? "Go to the office" : "Build an agent"}</Link></div>;
 }
 
 function RunRow({ r, agent, on, go }: { r: any; agent?: any; on: boolean; go: () => void }) {

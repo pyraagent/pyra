@@ -71,8 +71,14 @@ export function sentence(e: LiveEvent): string {
     case "monitor.found": return `found: ${d.title}. ${d.detail}`;
     case "monitor.cleared": return `cleared: ${d.title}`;
     case "agent.activity": return (DOING[d.state] ?? d.state).toLowerCase();
-    case "run.started": return d.kind === "job" ? `started work${d.attempt > 1 ? `, attempt ${d.attempt}` : ""}` : ({ discovery: "opened the job board", market: "started a market review", challenge: "started a forecast", task: "started its recurring task", monitor: "started writing a brief", test: "started a test" } as Record<string, string>)[d.kind] ?? `started a ${d.kind} run`;
+    case "run.started": return d.kind === "job" ? `started work${d.attempt > 1 ? `, attempt ${d.attempt}` : ""}` : ({ discovery: "opened the job board", market: "started a market review", challenge: "started a forecast", task: "started its scheduled task", monitor: "started writing a brief", test: "started a test" } as Record<string, string>)[d.kind] ?? `started a ${d.kind} run`;
     case "run.step": return `${d.ok ? "used" : "got an error from"} ${String(d.tool).replaceAll("_", " ")}`;
+    case "schedule.started": return d.trigger === "manual" ? "started its scheduled task on request" : "started its scheduled task";
+    case "schedule.skipped": return `skipped a scheduled run: ${String(d.reason ?? "").toLowerCase()}`;
+    case "schedule.paused": return d.reason ? `paused its schedule: ${String(d.reason).toLowerCase()}` : "had its schedule paused";
+    case "schedule.resumed": return "had its schedule resumed";
+    case "schedule.updated": return "had its schedule changed";
+    case "schedule.removed": return "had its schedule removed";
     case "run.ended": return `ended a ${d.kind} run: ${d.error ?? d.status}`;
     case "evidence.collected": return `collected evidence from ${d.label}`;
     case "job.posted": return `New unpaid job: ${job(e)}`;

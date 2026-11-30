@@ -4,7 +4,7 @@ import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "e2e",
   // The billing tests need a stack started with BILLING=1, and the others need one without it.
-  testMatch: process.env.E2E_BILLING ? /(journey|phase4)\.spec/ : /(app|phase3|rewards|market|intelligence|guests|templates)\.spec/,
+  testMatch: process.env.E2E_BILLING ? /(journey|phase4)\.spec/ : /(app|phase3|rewards|market|intelligence|guests|templates|scheduler)\.spec/,
   timeout: 90_000,
   workers: 1,
   use: { baseURL: process.env.PYRA_WEB ?? "http://localhost:5174", channel: "chrome", launchOptions: { args: ["--use-angle=d3d11", "--ignore-gpu-blocklist"] } },

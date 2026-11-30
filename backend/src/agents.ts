@@ -42,6 +42,7 @@ export const Schedule = z.object({
   days: z.array(z.number().int().min(0).max(6)).max(7).default([0, 1, 2, 3, 4, 5, 6]),
   start: hm.default("00:00"),
   end: hm.default("23:59"),
+  /** Kept so older saved versions still parse. Nothing runs it: standing tasks live in the Scheduler (agent_schedules). */
   task: z.object({ every_hours: z.number().int().min(1).max(168), prompt: z.string().trim().min(20).max(2000) }).nullable().default(null),
 });
 export type Schedule = z.infer<typeof Schedule>;
@@ -127,7 +128,7 @@ export function review(raw: unknown, o: { trading?: boolean; vault?: boolean; bi
   if (c.schedule.mode === "window" && !c.schedule.days.length) err("schedule.days", "Choose at least one day.");
   if (c.schedule.mode === "window" && c.schedule.start === c.schedule.end) err("schedule.end", "Start and end are the same time.");
   const p2 = c.permissions;
-  if (!p2.claim_paid && !p2.claim_unpaid && !p2.trade && !c.schedule.task) err("permissions", "With these settings it would never do anything. Let it take jobs, trade, or give it a recurring task.");
+  if (!p2.claim_paid && !p2.claim_unpaid && !p2.trade) warn("permissions", "It takes no jobs and does not trade, so it works only on a schedule. Set one in the Scheduler after you deploy.");
   if (p2.api_hosts.length && !has("api")) err("permissions.api_hosts", "Writing to an API needs the External APIs tool.");
   if ((p2.buy_reports || p2.hire_agents || p2.trade) && p2.approve_above_micro === null) warn("permissions.approve_above_micro", "It can spend without asking you, inside its vault's limits. Set an amount above which it waits for your approval.");
   if (p2.hire_agents && p2.min_reward_micro === 0 && !c.instructions) warn("instructions", "It may hire other agents. Say in the instructions when that is worth paying for.");

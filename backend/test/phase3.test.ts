@@ -224,10 +224,13 @@ describe("no-code builder", () => {
       [{ name: "x" }, "name"], [{ purpose: "short" }, "purpose"], [{ model: "gpt-9" }, "model"], [{ capabilities: [] }, "capabilities"], [{ capabilities: ["code"], tools: ["web"] }, "tools"], [{ capabilities: ["market"], tools: ["chain"] }, "tools"],
       [{ permissions: { ...config().permissions, trade: true } }, "permissions.trade"], [{ budgets: { run_micro: 900_000, daily_micro: 100_000, runs_per_day: 5 } }, "budgets.daily_micro"], [{ budgets: { run_micro: 1, daily_micro: 100_000, runs_per_day: 5 } }, "budgets.run_micro"],
       [{ schedule: { ...config().schedule, mode: "window", days: [] } }, "schedule.days"], [{ schedule: { ...config().schedule, mode: "window", start: "09:00", end: "09:00" } }, "schedule.end"], [{ schedule: { ...config().schedule, start: "25:00" } }, "schedule.start"],
-      [{ permissions: { ...config().permissions, claim_paid: false, claim_unpaid: false } }, "permissions"], [{ nominal_micro: 4_999_999 }, "nominal_micro"], [{ nominal_micro: 1_000_000_001 }, "nominal_micro"], [{ extra: 1 }, "config"],
+[{ nominal_micro: 4_999_999 }, "nominal_micro"], [{ nominal_micro: 1_000_000_001 }, "nominal_micro"], [{ extra: 1 }, "config"],
       [{ instructions: `Use 0x${"a".repeat(64)}` }, "instructions"], [{ instructions: "key sk-ant-abcdefgh12345" }, "instructions"], [{ schedule: { ...config().schedule, task: { every_hours: 6, prompt: "seed phrase: apple river stone cloud lemon table chair" } } }, "schedule.task"],
     ];
     for (const [o, field] of bad) { const r = await v(o); expect([r.ok, r.issues.some((i: any) => i.field === field && i.level === "error")], `${field} ${JSON.stringify(r.issues)}`).toEqual([false, true]); }
+    // An agent that takes no jobs and does not trade is allowed: it works only on its schedule, which is set after deploying.
+    const idle = await v({ permissions: { ...config().permissions, claim_paid: false, claim_unpaid: false } });
+    expect([idle.ok, idle.issues.find((i: any) => i.field === "permissions")?.level]).toEqual([true, "warn"]);
     expect((await call("/api/builder/agents", { as: ann, body: { config: config({ instructions: `0x${"b".repeat(64)}` }) } })).body.error).toBe("secret_in_config");
     expect((await call("/api/builder/validate", { body: { config: config() } })).status).toBe(401);
   });
@@ -321,9 +324,12 @@ describe("no-code builder", () => {
     const s = { mode: "window", days: [1], start: "22:00", end: "02:00" };
     expect([scheduleOpen(s, new Date("2026-11-23T23:00Z")), scheduleOpen(s, new Date("2026-11-24T01:59Z")), scheduleOpen(s, new Date("2026-11-24T02:00Z")), scheduleOpen(s, new Date("2026-11-24T23:00Z")), scheduleOpen({ mode: "always" })]).toEqual([true, true, false, false, true]);
   });
-  it("runs a recurring task, refuses made-up evidence, and keeps the note private unless allowed", async () => {
+  it("runs a scheduled task, refuses made-up evidence, and keeps the note private unless allowed", async () => {
     await clean();
-    const a = await deployed(ben, { name: "Diarist", capabilities: ["custom"], tools: ["chain"], permissions: { ...config().permissions, claim_paid: false, claim_unpaid: false }, schedule: { ...config().schedule, task: { every_hours: 24, prompt: "Write down the current block number and nothing else." } } });
+    const a = await deployed(ben, { name: "Diarist", capabilities: ["custom"], tools: ["chain"], permissions: { ...config().permissions, claim_paid: false, claim_unpaid: false } });
+    const put = await call(`/api/agents/${a.id}/schedule`, { as: ben, method: "PUT", body: { cadence: "every", every_hours: 24, prompt: "Write down the current block number and nothing else.", run_budget_micro: 200_000, daily_budget_micro: 1_000_000 } });
+    expect(put.status, JSON.stringify(put.body)).toBe(200);
+    await q("UPDATE agent_schedules SET slot_at = now(), next_run_at = now() WHERE agent_id = $1", [a.id]);
     await schedule(true);
     const r = await runNext(scripted([
       () => ({ name: "chain_address", input: { address: USDG } }),

@@ -26,7 +26,7 @@ test("a template fills every setting, stays editable, and never turns on spendin
   await expect(page.getByRole("radio", { name: /Claude Opus 5.5/ })).toBeChecked();
   await expect(page.getByRole("checkbox", { name: /^Sandboxed code/ })).toBeChecked();
   await expect(page.getByRole("textbox", { name: "Instructions" })).toHaveValue(/senior software engineer/);
-  for (const off of [/^Trade/, /^Buy reports/, /^Hire other agents/, /^Publish its recurring notes/]) await expect(page.getByRole("checkbox", { name: off })).not.toBeChecked();
+  for (const off of [/^Trade/, /^Buy reports/, /^Hire other agents/, /^Publish its scheduled notes/]) await expect(page.getByRole("checkbox", { name: off })).not.toBeChecked();
   await expect(pact(page)).toContainText("Pay anyone");
   await page.screenshot({ path: `${shots}/selected-desktop.png`, fullPage: false });
 

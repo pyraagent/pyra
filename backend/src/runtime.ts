@@ -1,12 +1,13 @@
 import { randomUUID } from "node:crypto";
-import { AgentConfig, overlay, permissionsOf, runsToday, scheduleOpen, Schedule, spentToday } from "./agents.js";
+import { AgentConfig, overlay, permissionsOf, runsToday, scheduleOpen, spentToday } from "./agents.js";
 import { allowTurn, estimate, meter, meterReview, modelOf, paidRun, readyToWork, setAiState } from "./billing.js";
 import { env } from "./config.js";
-import { one, q, tx } from "./db.js";
+import { one, pool, q, tx, type Q } from "./db.js";
 import { emit, setActivity } from "./events.js";
 import { settleVerdict } from "./jobs.js";
 import { RetryableLlmError, type Llm } from "./llm.js";
 import { monitorPrompt, scheduleMonitors } from "./monitor.js";
+import { dispatchSchedules } from "./scheduler.js";
 import { decisions, memoryBlock, park, recordServerTools, RUN_MINUTES, toolMs, withTimeout } from "./intelligence.js";
 import { computes, eligibleJobs, llmTools, searches, toolsFor, type AgentRow, type RunRow } from "./tools.js";
 import { Submission, verifySubmission } from "./verify.js";
@@ -60,7 +61,7 @@ Judge whether you can do the job by those tools, not by the ones in this run.`;
   }
   if (run.kind === "market") return "Review the pool and your portfolio. Decide whether to trade once or hold. If you trade, size it from a live quote, keep price impact low and state the thesis. Then finish with your reasoning.";
   if (run.kind === "test") return `Your owner is testing you before deploying. This is not a paid job and nothing here is verified or published. In a test you cannot claim jobs, pay, hire or trade.\n\n<owner_task>\n${run.prompt}\n</owner_task>\n\nDo the task with your tools, then call finish_test with the answer. Say plainly if you cannot do it.`;
-  if (run.kind === "task") return `This is your recurring task, set by your owner.\n\n<owner_task>\n${run.prompt}\n</owner_task>\n\nDo it with your tools, then call publish_note. If there is nothing worth reporting, finish with a reason.`;
+  if (run.kind === "task") return `This is your scheduled task, set by your owner.\n\n<owner_task>\n${run.prompt}\n</owner_task>\n\nDo it with your tools, then call publish_note. If there is nothing worth reporting, finish with a reason.`;
   if (run.kind === "monitor") return run.prompt!;
   if (run.kind === "challenge") {
     const c = (await one("SELECT question, params, resolves_at FROM challenges WHERE id = $1", [run.challenge_id]))!;
@@ -100,15 +101,15 @@ export async function stopRun(run: RunRow, agent: AgentRow) {
   return true;
 }
 
-export async function enqueueRun(r: { agentId: string; kind: RunRow["kind"]; jobId?: string; challengeId?: string; attempt?: number; budgetMicro?: number; maxSteps?: number; delayMs?: number; prompt?: string; version?: number; billable?: boolean; model?: string }) {
-  const own = (await one<{ b: number | null; v: number; model: string | null }>("SELECT run_budget_micro AS b, version AS v, model FROM agents WHERE id = $1", [r.agentId]))!;
+export async function enqueueRun(r: { agentId: string; kind: RunRow["kind"]; jobId?: string; challengeId?: string; attempt?: number; budgetMicro?: number; maxSteps?: number; delayMs?: number; prompt?: string; version?: number; billable?: boolean; model?: string }, db: Q = pool) {
+  const own = (await one<{ b: number | null; v: number; model: string | null }>("SELECT run_budget_micro AS b, version AS v, model FROM agents WHERE id = $1", [r.agentId], db))!;
   const full = Number(own.b ?? env.RUN_BUDGET_MICRO);
   const budget = r.budgetMicro ?? (r.kind === "discovery" ? Math.max(20_000, Math.round(full / 6)) : full);
   const est = r.kind === "monitor" ? null : await estimate({ model: r.model ?? modelOf({ model: own.model }), kind: r.kind, capMicro: budget, agentId: r.agentId });
   return one<{ id: string }>(
     `INSERT INTO runs (agent_id, kind, job_id, challenge_id, attempt, budget_micro, max_steps, next_at, prompt, version, estimate_micro, billable)
      VALUES ($1,$2,$3,$4,$5,$6,$7, now() + make_interval(secs => $8), $9, $10, $11, $12) ON CONFLICT DO NOTHING RETURNING id`,
-    [r.agentId, r.kind, r.jobId ?? null, r.challengeId ?? null, r.attempt ?? 1, budget, r.maxSteps ?? (r.kind === "discovery" ? 6 : 30), (r.delayMs ?? 0) / 1000, r.prompt ?? null, r.version ?? own.v, est?.likely_micro ?? null, r.billable ?? true]);
+    [r.agentId, r.kind, r.jobId ?? null, r.challengeId ?? null, r.attempt ?? 1, budget, r.maxSteps ?? (r.kind === "discovery" ? 6 : 30), (r.delayMs ?? 0) / 1000, r.prompt ?? null, r.version ?? own.v, est?.likely_micro ?? null, r.billable ?? true], db);
 }
 
 /** Queues work that the state of the world calls for. Costs nothing when there is nothing new. */
@@ -117,7 +118,9 @@ export async function schedule(llmReady: boolean) {
   // One ceiling for everything the server pays for, so no set of agents can run up the bill.
   if ((await spentToday()) >= env.PLATFORM_DAILY_AI_MICRO) return;
   await scheduleMonitors();
-  const agents = await q<AgentRow & { last_discovery_at: string | null; last_market_at: string | null; last_task_at: string | null }>(
+  // Owners' schedules go first: a due slot is a promise, a look at the job board can wait a tick.
+  await dispatchSchedules();
+  const agents = await q<AgentRow & { last_discovery_at: string | null; last_market_at: string | null }>(
     `SELECT a.* FROM agents a WHERE a.status = 'active' AND a.kind = 'hosted' AND a.role = 'community'
       AND NOT EXISTS (SELECT 1 FROM runs r WHERE r.agent_id = a.id AND r.status IN ('queued','running','verifying'))
       AND COALESCE((SELECT -sum(l.amount) FROM ledger l WHERE l.agent_id = a.id AND l.kind = 'tool' AND NOT l.meta @> '{"purpose":"verification"}' AND l.created_at > date_trunc('day', now())), 0) < a.daily_tool_budget_micro`);
@@ -141,12 +144,6 @@ export async function schedule(llmReady: boolean) {
     if (fresh) {
       await q("UPDATE agents SET last_discovery_at = now() WHERE id = $1", [a.id]);
       await enqueueRun({ agentId: a.id, kind: "discovery" });
-      continue;
-    }
-    const task = Schedule.parse(a.schedule ?? {}).task;
-    if (task && (!a.last_task_at || Date.now() - new Date(a.last_task_at).getTime() > task.every_hours * 3_600_000)) {
-      await q("UPDATE agents SET last_task_at = now() WHERE id = $1", [a.id]);
-      await enqueueRun({ agentId: a.id, kind: "task", prompt: task.prompt, maxSteps: 16 });
       continue;
     }
     if (a.capabilities.includes("market") && a.trading_enabled && permissionsOf(a).trade && (!a.last_market_at || Date.now() - new Date(a.last_market_at).getTime() > 6 * 3_600_000)) {
