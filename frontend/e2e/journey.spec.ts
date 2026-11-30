@@ -21,7 +21,7 @@ test("from building an agent to withdrawing its money, while somebody watches", 
   await page.addInitScript(() => sessionStorage.setItem("pyra.lit", "1"));
   // Build, test, deploy.
   await as(page, "owner", "/build");
-  await page.getByRole("button", { name: /^Researcher/ }).click({ timeout: 30_000 });
+  await page.getByRole("button", { name: /^Research Agent/ }).click({ timeout: 30_000 });
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("textbox", { name: "Instructions" }).fill(`Keep this private: ${secret}.`);
   await page.getByRole("button", { name: "Save draft" }).click();

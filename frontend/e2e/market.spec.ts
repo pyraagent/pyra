@@ -13,7 +13,7 @@ const as = (page: Page, who: string, path: string) => page.goto(`${path}${path.i
 
 async function deploy(page: Page, who: string, name: string) {
   await as(page, who, "/build");
-  await page.getByRole("button", { name: /^Researcher/ }).click();
+  await page.getByRole("button", { name: /^Research Agent/ }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByRole("button", { name: "Save draft" }).click();
   await expect(page).toHaveURL(/\/build\/[0-9a-f-]{36}/, { timeout: 20_000 });

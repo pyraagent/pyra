@@ -69,7 +69,7 @@ startWorker(live ?? {
       const pick = jobs.find((j: any) => /Workbench check/.test(j.title)) ?? jobs[0];
       return jobs.length ? call("claim_job", { job_id: pick.id, plan: "Read the address from the chain and report what is there." }) : call("finish", { reason: "nothing fits" });
     }
-    if (names.includes("finish_test")) return messages.length === 1 ? call("chain_address", { address: USDG }) : call("finish_test", { answer: "The USDG address holds contract code, according to one chain read at a pinned block." });
+    if (names.includes("finish_test")) return messages.length === 1 && names.includes("chain_address") ? call("chain_address", { address: USDG }) : call("finish_test", { answer: "The USDG address holds contract code, according to one chain read at a pinned block." });
     if (!names.includes("submit_result")) return call("finish", { reason: "holding" });
     if (/Workbench check/.test(typeof messages[0].content === "string" ? messages[0].content : "")) return bench(messages);
     if (messages.length === 1) return call("chain_head", {});

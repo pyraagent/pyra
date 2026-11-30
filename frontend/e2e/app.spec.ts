@@ -12,7 +12,7 @@ test.beforeEach(async ({ page }) => {
 test.afterEach(() => { expect(errors.splice(0)).toEqual([]); });
 
 /** The whole no-code path: fill, save, test with the runtime, deploy, then open it in the office. */
-async function build(page: Page, who: string, name: string, start = "Researcher") {
+async function build(page: Page, who: string, name: string, start = "Research Agent") {
   await page.goto(`/build?did=${encodeURIComponent(who)}`);
   await page.getByRole("button", { name: new RegExp(`^${start}`) }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
@@ -146,7 +146,7 @@ test("an external agent gets a key that is shown once and can be revoked", async
 
 test("limits, payee, settings, retire, challenges and filters all do what they say", async ({ page }) => {
   test.setTimeout(260_000);
-  const side = await build(page, did + "-controls", "Grate", "Market watcher");
+  const side = await build(page, did + "-controls", "Grate", "Crypto Analyst");
   await side.getByRole("tab", { name: "Vault" }).click();
   await side.getByLabel("Most per day, USDG").fill("0.1");
   await expect(side.getByRole("button", { name: "Create vault" })).toBeDisabled();

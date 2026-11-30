@@ -15,7 +15,7 @@ const api = async (page: Page, who: string | null, path: string, body?: object) 
   const r = await page.request.fetch(`http://localhost:8790${path}`, { method: body ? "POST" : "GET", headers: t ? { authorization: `Bearer ${t.access}`, "privy-id-token": t.id } : {}, data: body });
   return { status: r.status(), body: await r.json() };
 };
-async function deploy(page: Page, who: string, name: string, start = "Researcher") {
+async function deploy(page: Page, who: string, name: string, start = "Research Agent") {
   await as(page, who, "/build");
   await page.getByRole("button", { name: new RegExp(`^${start}`) }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
@@ -31,7 +31,7 @@ async function deploy(page: Page, who: string, name: string, start = "Researcher
 
 test("the builder explains mistakes, writes the agreement, and protects unsaved work", async ({ page }) => {
   await as(page, "builder", "/build");
-  await page.getByRole("button", { name: /^Something else/ }).click();
+  await page.getByRole("button", { name: /^Start from scratch/ }).click();
   await page.getByRole("button", { name: "Save draft" }).click();
   const sum = page.locator(".build-sum");
   await expect(sum).toBeFocused();

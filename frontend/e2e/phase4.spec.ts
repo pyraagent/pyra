@@ -35,7 +35,7 @@ test("the builder says how it pays, what it may cost, and what a test cost", asy
   const note = page.getByRole("region", { name: "How your agent pays" });
   await expect(note).toContainText(NOTE, { timeout: 30_000 });
   await expect(note).toContainText("AI costs are paid from each agent's vault in USDG.");
-  await page.getByRole("button", { name: /^Researcher/ }).click();
+  await page.getByRole("button", { name: /^Research Agent/ }).click();
   await expect(page.locator(".est", { hasText: "One job is likely to cost" }).locator("strong")).toContainText("$");
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Most in total, USD").fill("0.1");

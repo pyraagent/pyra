@@ -20,7 +20,7 @@ test("an owner watches a planned job step by step, approves one write, and the c
 
   // The owner gives it the sandbox and one API host it may write to. The agreement says so in words.
   await as(page, "owner", "/build");
-  await page.getByRole("button", { name: /^Researcher/ }).click();
+  await page.getByRole("button", { name: /^Research Agent/ }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel(/^Sandboxed code/).check();
   await page.getByLabel(/^External APIs/).check();

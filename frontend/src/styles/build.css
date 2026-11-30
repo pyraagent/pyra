@@ -1,12 +1,49 @@
 @import "./agents.css";
 .build .page-head { padding-bottom: clamp(22px, 3vw, 44px); }
-.starts { display: grid; gap: 12px; padding-bottom: clamp(26px, 4vw, 54px); }
-.starts-l { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); border-block: 1px solid var(--line); }
-.starts-l button { display: flex; gap: 14px; align-items: center; text-align: left; padding: 16px 14px; min-height: 76px; border-right: 1px solid var(--line); transition: background-color 0.25s; }
-.starts-l button:last-child { border-right: 0; }
-.starts-l button:hover { background: var(--char); }
-.starts-l button:active { background: var(--soot); }
-.starts-l button > span:last-child, .opt > span { display: grid; gap: 2px; min-width: 0; }
+.opt > span { display: grid; gap: 2px; min-width: 0; }
+
+/* Template gallery. Cards are actions, so they take the leaf; flame only on the chosen one and on hover. */
+.tpl { display: grid; gap: 18px; padding-bottom: clamp(26px, 4vw, 54px); }
+.tpl-head { display: grid; gap: 6px; max-width: 70ch; }
+.tpl-head h2 { font-size: clamp(1.35rem, 1.1rem + 1vw, 1.9rem); font-stretch: 118%; letter-spacing: -0.01em; }
+.tpl-g { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); gap: 12px; }
+.tp { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 6px; align-content: start; text-align: left; padding: 16px 16px 14px; min-height: 212px; background: var(--char); border: 1px solid var(--line); border-radius: var(--leaf); color: var(--ash); transition: border-radius 0.28s var(--out), border-color 0.2s, background-color 0.2s, color 0.2s; }
+.tp::after { content: ""; position: absolute; left: 16px; right: 16px; bottom: 0; height: 2px; background: var(--flame); transform: scaleX(0); transform-origin: left; transition: transform 0.45s var(--out); }
+.tp[aria-pressed="true"]::after { transform: scaleX(1); }
+.tp:active { background: var(--coal); }
+.tp[aria-pressed="true"] { border-color: var(--flame); color: var(--bone); background: var(--soot); }
+.tp-art { width: 100%; max-width: 132px; height: 72px; margin-bottom: 6px; color: var(--line-strong); transition: color 0.2s, transform 0.45s var(--out); }
+.tp-art .tp-hot { color: var(--ash); stroke: currentColor; }
+.tp[aria-pressed="true"] .tp-art { color: var(--ash); transform: translateX(4px); }
+.tp[aria-pressed="true"] .tp-art .tp-hot { color: var(--flame); }
+.tp-n { font-weight: 680; font-size: 1.08rem; font-stretch: 112%; color: var(--bone); }
+.tp-m { padding-top: 10px; border-top: 1px solid var(--line); }
+.tp-scratch { background: transparent; border-style: dashed; }
+.tpl-b { display: grid; gap: 20px; padding: clamp(18px, 3vw, 30px); border: 1px solid var(--line); border-top: 2px solid var(--flame); border-radius: 2px; background: var(--char); }
+.tpl-b-h { display: flex; gap: 18px; align-items: center; }
+.tpl-b-h .tp-art { width: 110px; flex: none; color: var(--ash); margin: 0; }
+.tpl-b-h .tp-hot { color: var(--flame); }
+.tpl-b h3 { font-size: 1.5rem; font-stretch: 116%; }
+.tpl-b h4 { font-size: 0.95rem; margin-bottom: 6px; }
+.tpl-kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 14px 24px; }
+.tpl-kv dt { font-size: 0.8rem; color: var(--dim); }
+.tpl-kv dd { margin: 2px 0 0; }
+.tpl-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 20px 28px; }
+.tpl-ex { display: grid; gap: 8px; padding: 0; list-style: none; }
+.tpl-ex li { padding: 10px 12px; border-left: 2px solid var(--line-strong); background: var(--coal); overflow-wrap: anywhere; }
+.tpl-try { display: grid; gap: 8px; }
+.tpl-try .chip { text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--leaf); background: var(--char); color: var(--ash); font-size: 0.86rem; line-height: 1.4; overflow-wrap: anywhere; transition: border-radius 0.28s var(--out), border-color 0.2s, color 0.2s; }
+.tpl-try .chip[aria-pressed="true"] { border-color: var(--flame); color: var(--bone); }
+@media (hover: hover) {
+  .tp:hover { border-radius: var(--leaf-press); }
+  .tp:not([aria-pressed="true"]):hover { border-color: var(--line-strong); color: var(--bone); background: var(--soot); }
+  .tp:hover::after { transform: scaleX(1); }
+  .tp:hover .tp-art { color: var(--ash); transform: translateX(4px); }
+  .tp:hover .tp-art .tp-hot { color: var(--flame); }
+  .tpl-try .chip:hover { border-radius: var(--leaf-press); border-color: var(--line-strong); color: var(--bone); }
+}
+@media (prefers-reduced-motion: reduce) { .tp, .tp::after, .tp-art, .tpl-try .chip { transition: none; } .tp .tp-art { transform: none !important; } }
+@media (max-width: 560px) { .tpl-g { grid-template-columns: 1fr 1fr; gap: 8px; } .tp { min-height: 0; padding: 12px; } .tp-art { height: 48px; } .tp-m { display: none; } .tpl-b-h .tp-art { width: 72px; } }
 
 .build-g { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 420px); gap: clamp(28px, 5vw, 90px); align-items: start; }
 .bp { display: grid; grid-template-columns: minmax(180px, 0.8fr) minmax(0, 1.6fr); gap: 18px clamp(20px, 3vw, 54px); padding: clamp(26px, 3.4vw, 52px) 0; border-top: 1px solid var(--line); scroll-margin-top: calc(var(--nav-h) + 12px); }
@@ -54,7 +91,7 @@ textarea.short { min-height: 84px; }
 .jd-spec { white-space: pre-wrap; overflow-wrap: anywhere; }
 
 @media (max-width: 1180px) { .bp { grid-template-columns: 1fr; } }
-@media (max-width: 960px) { .build-g, .bench, .bench-v { grid-template-columns: 1fr; } .pact { position: static; max-height: none; } .bench { align-items: start; } .starts-l button { border-right: 0; border-bottom: 1px solid var(--line); } .starts-l button:last-child { border-bottom: 0; } }
+@media (max-width: 960px) { .build-g, .bench, .bench-v { grid-template-columns: 1fr; } .pact { position: static; max-height: none; } .bench { align-items: start; } }
 @media (max-width: 640px) { .tst { grid-template-columns: 1fr; gap: 6px; } }
 .build-f :is(input, select, textarea) { scroll-margin-bottom: 130px; }
 @media (max-width: 640px) { .build-save { padding: 12px 0; } }

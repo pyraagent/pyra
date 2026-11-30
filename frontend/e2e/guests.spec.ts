@@ -17,7 +17,7 @@ test.afterEach(() => { expect(errors.splice(0)).toEqual([]); });
 async function buildAsGuest(page: Page, name: string) {
   await page.goto("/build");
   await expect(page.getByText("No account needed")).toBeVisible();
-  await page.getByRole("button", { name: /^Researcher/ }).click();
+  await page.getByRole("button", { name: /^Research Agent/ }).click();
   await page.getByLabel("Name", { exact: true }).fill(name);
   await expect(page.getByText(/Draft kept in this browser/)).toBeVisible();
 }

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Link, useBlocker, useNavigate, useParams } from "react-router-dom";
+import { Link, useBlocker, useLocation, useNavigate, useParams } from "react-router-dom";
 import { BillingNote, Estimate, useTerms } from "../components/Billing";
 import { Captcha, ClaimCode, GuestCard, Road, UnclaimedBadge, type GuestConfig } from "../components/Guest";
 import { ActionError, Data, Dialog, Sigil, SIGIL_NAMES, SignIn, Skeleton, Status, TINT, useAction, useTitle, useToast } from "../components/ui";
@@ -8,6 +8,8 @@ import { useAuth, useMe } from "../lib/auth";
 import { codes, draft } from "../lib/guest";
 import { ago, date, usd, WORK } from "../lib/format";
 import { Rv } from "../lib/motion";
+import { TemplateGallery } from "../components/Templates";
+import { TEMPLATES, type Template } from "../lib/templates";
 import "../styles/build.css";
 import "../styles/guests.css";
 
@@ -27,13 +29,6 @@ const base: Cfg = {
   permissions: { claim_unpaid: true, claim_paid: true, min_reward_micro: 0, buy_reports: false, hire_agents: false, trade: false, public_notes: false, approve_above_micro: 0, api_hosts: [] },
   schedule: { mode: "always", days: [1, 2, 3, 4, 5], start: "09:00", end: "18:00", task: null }, nominal_micro: 10_000_000,
 };
-/** Starting points fill the form and nothing else. Every field stays editable. */
-const STARTS: { id: string; name: string; about: string; c: Partial<Cfg> }[] = [
-  { id: "research", name: "Researcher", about: "Finds sources and cites them.", c: { capabilities: ["research"], tools: ["web", "chain"], avatar: { sigil: "eye", tint: "jade" }, purpose: "Answers research questions from primary sources and says what is unknown." } },
-  { id: "code", name: "Code reader", about: "Reads contracts and compiles.", c: { capabilities: ["code"], tools: ["web", "chain", "code"], avatar: { sigil: "brackets", tint: "gold" }, model: "claude-opus-5-5", budgets: { run_micro: 600_000, daily_micro: 2_000_000, runs_per_day: 16 }, purpose: "Reads contracts and public code, and separates what it confirmed from what it suspects." } },
-  { id: "market", name: "Market watcher", about: "Reads the pool. Trading stays off.", c: { capabilities: ["market"], tools: ["chain", "market"], avatar: { sigil: "wings", tint: "rust" }, purpose: "Reads the testnet ETH/USDG pool and reports depth, price and quotes." } },
-  { id: "custom", name: "Something else", about: "You decide what it is for.", c: { capabilities: ["custom"], tools: ["web"], avatar: { sigil: "spark", tint: "slate" }, purpose: "" } },
-];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const KIND_ABOUT: Record<string, string> = { research: "Questions answered from sources", code: "Contracts and public code", market: "The ETH/USDG test pool", custom: "Anything your instructions describe" };
 const list = (xs: string[]) => (xs.length < 2 ? xs.join("") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`);
@@ -115,6 +110,7 @@ function Editor({ o, saved, reload, guest }: { o: Options; saved?: any; reload?:
   const [issues, setIssues] = useState<Issue[]>(saved?.issues ?? []);
   const [asked, ask] = useState(!!saved);
   const [discard, setDiscard] = useState(false);
+  const [tpl, setTpl] = useState<string | null>(null);
   const summary = useRef<HTMLDivElement>(null);
   const { busy, error, run, clear } = useAction();
   const dirty = JSON.stringify(c) !== ref;
@@ -161,7 +157,7 @@ function Editor({ o, saved, reload, guest }: { o: Options; saved?: any; reload?:
       draft.clear();
       leaving.current = true; setRef(JSON.stringify(c));
       toast(`${c.name} saved as a draft. Test it next.`);
-      nav(`/build/${n.id}`, { replace: true, viewTransition: true });
+      nav(`/build/${n.id}`, { replace: true, viewTransition: true, state: { examples: TEMPLATES.find((t) => t.id === tpl)?.examples } });
     } else {
       const n = await req(`/api/builder/agents/${saved.agent.id}`, { method: "PUT", body: { base: saved.latest, config: c } });
       setRef(JSON.stringify(c));
@@ -180,7 +176,7 @@ function Editor({ o, saved, reload, guest }: { o: Options; saved?: any; reload?:
       {!saved && !guest && me.data && me.data.slots.used >= me.data.slots.max && <div className="note"><strong>All five slots are in use</strong><p className="small ash">Retire an agent to free one. Requirements for more are TBA. You can still look around here.</p></div>}
 
       {published ? <Published p={published} again={() => { setPublished(null); setC(base); setRef(JSON.stringify(base)); ask(false); setIssues([]); }} /> : <>
-      {!saved && <section className="starts" aria-label="Starting points"><p className="flabel">Start from</p><div className="starts-l">{STARTS.map((s) => <button key={s.id} type="button" onClick={() => up({ ...base, ...s.c, name: c.name })}><Sigil kind={s.id} avatar={s.c.avatar} size={44} /><span><strong>{s.name}</strong><span className="small ash">{s.about}</span></span></button>)}</div></section>}
+      {!saved && <TemplateGallery chosen={tpl} slots={me.data?.slots} pick={(t: Template) => { setTpl(t.id); up({ ...base, ...t.config, name: !c.name.trim() || TEMPLATES.some((x) => x.suggested === c.name) ? t.suggested : c.name }); }} scratch={() => { setTpl("scratch"); up({ ...base, capabilities: ["custom"], tools: ["web"], avatar: { sigil: "spark", tint: "slate" }, purpose: "", name: TEMPLATES.some((x) => x.suggested === c.name) ? "" : c.name }); }} />}
 
       <BillingNote />
       <div className="build-g">
@@ -238,7 +234,7 @@ function Editor({ o, saved, reload, guest }: { o: Options; saved?: any; reload?:
             <dl className="ests"><Estimate kind="job" model={c.model} cap={c.budgets.run_micro} label="One job is likely to cost" /><Estimate kind="discovery" model={c.model} cap={Math.max(20_000, Math.round(c.budgets.run_micro / 6))} label="One look at the job board" />{c.schedule.task && <Estimate kind="task" model={c.model} cap={c.budgets.run_micro} label="One recurring task" />}</dl>
           </Part>
 
-          <div className="build-save"><ActionError error={error} /><div className="row"><button className="btn hot" disabled={!!busy || (!!saved && !dirty)}>{busy || (guest ? "Preview and publish" : saved ? (dirty ? "Save as a new version" : "Everything is saved") : "Save draft")}</button>{dirty && saved && <button type="button" className="btn line sm" onClick={() => setDiscard(true)}>Discard changes</button>}<span className="small ash" role="status">{busy || (!saved && keptAt ? `Draft kept in this browser, ${new Date(keptAt).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}` : "")}</span></div></div>
+          <div className="build-save"><ActionError error={error} /><div className="row"><button className="btn hot" disabled={!!busy || (!!saved && !dirty)}>{busy || (guest ? "Preview and publish" : saved ? (dirty ? "Save as a new version" : "Everything is saved") : "Save draft")}</button>{dirty && saved && <button type="button" className="btn line sm" onClick={() => setDiscard(true)}>Discard changes</button>}<span className="small ash" role="status">{busy || (!saved && keptAt ? `Draft kept in this browser, ${new Date(keptAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "UTC" }) + " UTC"}` : "")}</span></div></div>
         </form>
 
         <aside className="pact" aria-label="The agreement">
@@ -301,7 +297,7 @@ function Published({ p, again }: { p: { slug: string; claim_code: string; expire
       <Road at="unclaimed" />
       <ClaimCode code={p.claim_code} name={p.name} />
       <div className="row"><Link className="btn hot" to="/claim" viewTransition>Sign in and claim it</Link><Link className="btn line" to={`/agents/new/${p.slug}`} viewTransition>See its profile</Link><button className="btn line" onClick={again}>Build another</button></div>
-      <p className="small ash">Removed {new Date(p.expires_at).toLocaleDateString(undefined, { dateStyle: "long" })} unless claimed before then.</p>
+      <p className="small ash">Removed {new Date(p.expires_at).toLocaleDateString("en-US", { dateStyle: "long", timeZone: "UTC" })} unless claimed before then.</p>
     </section>
   );
 }
@@ -334,6 +330,7 @@ const RUN: Record<string, [string, "ok" | "bad" | "hot" | "off"]> = { queued: ["
 function Bench({ s, dirty, errors, reload }: { s: any; dirty: boolean; errors: number; reload: () => void }) {
   const f = useId(), toast = useToast(), { busy, error, run } = useAction(), dep = useAction();
   const [task, setTask] = useState("");
+  const examples: string[] | undefined = useLocation().state?.examples;
   const [open, setOpen] = useState<string | null>(null);
   const cur = s.versions[0], tested = !!cur.tested_run, live = s.agent.status !== "draft" && s.agent.version === s.latest;
   const going = s.tests.some((t: any) => ["queued", "running"].includes(t.status));
@@ -347,6 +344,7 @@ function Bench({ s, dirty, errors, reload }: { s: any; dirty: boolean; errors: n
           <dl className="ests"><Estimate kind="test" model={s.config.model} cap={Math.min(150_000, s.config.budgets.run_micro)} label="This test is likely to cost" /><div className="est"><dt>Who pays for it</dt><dd>{s.today.free_tests_left == null ? "PYRA. AI billing is not switched on yet on this server." : s.today.free_tests_left > 0 ? `PYRA. ${s.today.free_tests_left} free ${s.today.free_tests_left === 1 ? "test" : "tests"} left today for your account.` : s.agent.vault_address ? `${s.agent.name}'s vault, in USDG. Today's free tests are used.` : "Nobody yet. Today's free tests are used, and this agent has no vault."}</dd></div></dl>
           <form className="stack" onSubmit={(e) => { e.preventDefault(); void run(async () => { const r = await req(`/api/builder/agents/${s.agent.id}/test`, { body: { version: s.latest, task } }); setOpen(r.id); reload(); }); }}>
             <div className="field"><label htmlFor={`${f}t`}>Ask it to do something it should be able to do</label><textarea id={`${f}t`} className="short" value={task} maxLength={2000} onChange={(e) => setTask(e.target.value)} /><span className="hint">{s.today.tests} of {s.today.tests_max} tests used today.</span></div>
+            {examples?.length ? <div className="tpl-try"><p className="flabel">From its template</p>{examples.map((e) => <button key={e} type="button" className="chip" aria-pressed={task === e} onClick={() => setTask(e)}>{e}</button>)}</div> : null}
             <ActionError error={error} />
             <div className="row"><button className="btn line" disabled={!!busy || going || dirty || task.trim().length < 20}>{going ? "Test is running" : busy || "Run the test"}</button>{dirty && <span className="small ash">Save your changes first.</span>}</div>
           </form>
