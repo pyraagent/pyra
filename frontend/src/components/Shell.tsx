@@ -94,7 +94,7 @@ export function Shell() {
         <div className="burn bar-burn" aria-hidden="true"><i /></div>
       </header>
       <Dialog open={menu} onClose={() => setMenu(false)} title="Go to">
-        <nav className="menu-list" aria-label="All pages">{[["/", "Home"], ["/office", "My Office"], ...NAV].map(([to, l]) => <NavLink key={to} to={to} end={to === "/"} viewTransition onClick={() => setMenu(false)}>{l}</NavLink>)}</nav>
+        <nav className="menu-list" aria-label="All pages">{[["/", "Home"], ["/office", "My Office"], ["/office/schedule", "Scheduler"], ...NAV].map(([to, l]) => <NavLink key={to} to={to} end={to === "/"} viewTransition onClick={() => setMenu(false)}>{l}</NavLink>)}</nav>
         <div className="between menu-foot"><LiveMark /><Socials /></div>
       </Dialog>
       {error && !config && <div className="outage" role="alert"><div className="wrap between"><span>The PYRA API cannot be reached. Nothing on this page is live.</span><button className="link" onClick={retry}>Reconnect</button></div></div>}

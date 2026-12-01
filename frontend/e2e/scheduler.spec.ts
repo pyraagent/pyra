@@ -95,3 +95,27 @@ test("the scheduler fits a phone", async ({ page }) => {
   await expect(page.getByRole("radio", { name: "Every 6 hours" })).toBeChecked();
   await page.locator(".sc-edit").screenshot({ path: `${shots}/editor-mobile.png` });
 });
+
+test("the short address, the site menu and the office lead to the Scheduler, signed out and in", async ({ page }) => {
+  const heading = page.getByRole("heading", { name: "One standing task, on time" });
+  // Signed out: /scheduler is the Scheduler, asking to sign in, never the "No page here" screen.
+  await page.goto("/scheduler");
+  await expect(page).toHaveURL(/\/office\/schedule$/);
+  await expect(heading).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByRole("heading", { name: "Sign in to schedule your agents" })).toBeVisible();
+  await expect(page.getByText("No page here")).toHaveCount(0);
+  await page.goto("/office");
+  await page.getByRole("link", { name: "Scheduler", exact: true }).first().click();
+  await expect(page).toHaveURL(/\/office\/schedule$/);
+  // Signed in: the short address keeps an agent id, and the menu lists the Scheduler.
+  await page.goto(`/scheduler?did=${encodeURIComponent(did)}`);
+  await expect(page).toHaveURL(/\/office\/schedule/);
+  await expect(page.getByRole("button", { name: /Almanac/ })).toBeVisible({ timeout: 20_000 });
+  await page.goto("/scheduler/00000000-0000-4000-8000-000000000000");
+  await expect(page).toHaveURL(/\/office\/schedule\/00000000-0000-4000-8000-000000000000$/);
+  // At 1280 px wide the header collapses its links into Menu, the "All pages" list.
+  await page.getByRole("button", { name: "Menu", exact: true }).click();
+  await page.getByRole("navigation", { name: "All pages" }).getByRole("link", { name: "Scheduler" }).click();
+  await expect(page).toHaveURL(/\/office\/schedule$/);
+  await expect(heading).toBeVisible();
+});

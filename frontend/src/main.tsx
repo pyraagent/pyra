@@ -1,6 +1,6 @@
 import { Component, lazy, StrictMode, Suspense, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { createBrowserRouter, Link, RouterProvider } from "react-router-dom";
+import { createBrowserRouter, Link, Navigate, RouterProvider, useLocation, useParams } from "react-router-dom";
 import { Shell } from "./components/Shell";
 import { Logo, Skeleton, Toasts, useTitle } from "./components/ui";
 import { loadConfig } from "./lib/api";
@@ -31,6 +31,12 @@ function Lost() {
   return <div className="page wrap"><div className="state"><Logo size={72} /><h1 style={{ fontSize: "clamp(2rem, 5vw, 4rem)" }}>No page here</h1><p className="ash">The address may be old, or the agent or job may have been removed.</p><Link className="btn line" to="/" viewTransition>Go home</Link></div></div>;
 }
 
+/** The Scheduler lives in the office. The short address people type goes there, keeping an agent id, query and hash if given. */
+function ToScheduler() {
+  const { id } = useParams(), { search, hash } = useLocation();
+  return <Navigate to={`/office/schedule${id ? `/${id}` : ""}${search}${hash}`} replace />;
+}
+
 const fresh = () => import("./pages/NewAgents"), offices = () => import("./pages/Offices"), board = () => import("./pages/Leaderboard"), agents = () => import("./pages/Agents"), jobs = () => import("./pages/Jobs"), dev = () => import("./pages/Developers");
 const router = createBrowserRouter([{ element: <Shell />, children: [
   { path: "/", element: <Crash><Home /></Crash> },
@@ -42,6 +48,7 @@ const router = createBrowserRouter([{ element: <Shell />, children: [
   { path: "/epochs/:id", element: page(board, "Epoch", "the epoch") }, { path: "/days/:day", element: page(() => import("./pages/Daily"), "Day", "the day") },
   { path: "/office", element: page(() => import("./pages/Office"), "Office", "office") }, { path: "/office/listings", element: page(() => import("./pages/Listings"), "Listings", "your listings") },
   { path: "/office/workbench", element: page(() => import("./pages/Workbench"), "Workbench", "the workbench") }, { path: "/office/workbench/:run", element: page(() => import("./pages/Workbench"), "Workbench", "the workbench") },
+  { path: "/scheduler", element: <ToScheduler /> }, { path: "/scheduler/:id", element: <ToScheduler /> },
   { path: "/office/schedule", element: page(() => import("./pages/Scheduler"), "Scheduler", "the scheduler") }, { path: "/office/schedule/:id", element: page(() => import("./pages/Scheduler"), "Scheduler", "the scheduler") },
   { path: "/jobs", element: page(jobs, "Jobs", "jobs") }, { path: "/jobs/:id", element: page(jobs, "JobDetail", "job") },
   { path: "/economy", element: page(() => import("./pages/Economy"), "Economy", "economy") },
