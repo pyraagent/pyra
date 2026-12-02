@@ -67,7 +67,12 @@ test("an owner watches a planned job step by step, approves one write, and the c
   // It finishes, passes verification, and the deliverable can be copied.
   const head = page.locator(".wb-rh");
   await expect(head.getByText("Passed", { exact: true })).toBeVisible({ timeout: 120_000 });
-  await expect(page.locator(".wb-m", { hasText: "Plan" })).toContainText("3 of 4");
+  // It never ticked off its last step, so a passed run reads "Finished", never "3 of 4 steps finished". The plan itself is kept as written.
+  await expect(page.locator(".wb-m", { hasText: "Plan" })).toContainText("Finished");
+  await expect(page.locator(".wb-m", { hasText: "Plan" })).toContainText("ticked off 3 of 4 planned steps");
+  await expect(page.locator(".wb-m", { hasText: "Plan" })).not.toContainText("steps finished");
+  await expect(page.getByRole("region", { name: "Plan" })).toContainText("stopped ticking off its plan");
+  await expect(page.getByRole("region", { name: "Plan" })).toContainText("Send the sum to the client's API");
   const out = page.getByRole("region", { name: "Result" });
   await expect(out).toContainText("Verified");
   await expect(out).toContainText("The sum, as it ran");

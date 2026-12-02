@@ -37,6 +37,8 @@
 .wb-seg i[data-s="done"] { background: var(--bone); border-color: var(--bone); }
 .wb-seg i[data-s="skipped"] { background: repeating-linear-gradient(90deg, var(--dim) 0 3px, transparent 3px 6px); border-color: var(--dim); }
 .wb-seg i[data-s="doing"] { background: var(--flame); border-color: var(--flame); }
+/* A finished run whose agent never ticked these steps off: not "to do", just unmarked. */
+.wb-seg[data-ended] i:not([data-s="done"]):not([data-s="skipped"]) { background: var(--line); border-color: var(--line); }
 
 /* ---------- the run ---------- */
 .wb-run-v { display: grid; gap: 22px; }
@@ -114,6 +116,7 @@
 .wb-plan li[data-s="done"] > span:last-child { color: var(--ash); }
 .wb-plan li[data-s="skipped"] > span:last-child { color: var(--dim); }
 .wb-plan li[data-s="skipped"] .wb-ps { border-style: dashed; }
+.wb-plan[data-ended] li[data-s="doing"] .wb-ps { background: none; border-color: var(--line-strong); }
 .wb-list { display: grid; gap: 10px; }
 .wb-list li { display: grid; gap: 3px; padding-bottom: 10px; border-bottom: 1px solid var(--line); min-width: 0; overflow-wrap: anywhere; }
 .wb-list li:last-child { border-bottom: 0; padding-bottom: 0; }

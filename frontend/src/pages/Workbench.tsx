@@ -20,6 +20,8 @@ const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 const clock = (ms: number) => { const s = Math.max(0, Math.round(ms / 1000)); return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`; };
 const fine = (m: number) => (m > 0 && m < 10_000 ? `$${(m / 1e6).toFixed(4)}` : usd(m));
 const title = (r: any) => r.job ?? r.job_title ?? KIND[r.kind] ?? r.kind;
+/** A run that ended well while its plan still has steps the agent never ticked off. Its plan is kept as written; only the label changes. */
+const unticked = (r: any) => !r.live && (r.status === "passed" || r.status === "done") && r.progress?.total > r.progress?.done;
 
 export function Workbench() {
   const auth = useAuth(), { run } = useParams(), nav = useNavigate();
@@ -76,16 +78,16 @@ function RunRow({ r, agent, on, go }: { r: any; agent?: any; on: boolean; go: ()
       <button className="wb-run" aria-current={on || undefined} onClick={go}>
         <span className="wb-run-t"><strong className="clip">{title(r)}</strong><span className="small ash clip">{agent?.name ?? "Agent"}, {KIND[r.kind]?.toLowerCase() ?? r.kind}{r.attempt > 1 ? `, attempt ${r.attempt}` : ""}</span></span>
         <span className="wb-run-s"><Status tone={tone}>{word}</Status><span className="small dim num">{ago(r.created_at)}</span></span>
-        {r.progress?.total > 0 && <Segments plan={r.plan} small />}
+        {r.progress?.total > 0 && <Segments plan={r.plan} small ended={unticked(r)} />}
       </button>
     </li>
   );
 }
 
 /** The plan as segments, one per step: filled when done, lit while in progress, hollow when still to do. */
-function Segments({ plan, small }: { plan: any[]; small?: boolean }) {
+function Segments({ plan, small, ended }: { plan: any[]; small?: boolean; ended?: boolean }) {
   const done = plan.filter((s) => s.status === "done" || s.status === "skipped").length;
-  return <span className={`wb-seg${small ? " sm" : ""}`} role="img" aria-label={`${done} of ${plan.length} plan steps finished`}>{plan.map((s, i) => <i key={i} data-s={s.status} />)}</span>;
+  return <span className={`wb-seg${small ? " sm" : ""}`} data-ended={ended || undefined} role="img" aria-label={ended ? `The run finished; the agent ticked off ${done} of ${plan.length} plan steps` : `${done} of ${plan.length} plan steps finished`}>{plan.map((s, i) => <i key={i} data-s={s.status} />)}</span>;
 }
 
 // ---------------------------------------------------------------- the run
@@ -104,7 +106,7 @@ function RunView({ id, reload }: { id: string; reload: () => void }) {
       <div className="wb-cols">
         <section className="wb-time" aria-label="Steps"><h3 className="wb-h">Steps</h3><Timeline d={d} /></section>
         <aside className="wb-side">
-          <Plan plan={run.plan} live={run.live} />
+          <Plan plan={run.plan} live={run.live} ended={unticked(run)} />
           {owner && !!d.approvals.length && <RunAsks list={d.approvals} />}
           <Outcome d={d} />
           {owner && <Memory list={d.memories} agent={d.agent.id} reload={r.reload} />}
@@ -135,7 +137,9 @@ function RunHead({ d, reload }: { d: any; reload: () => void }) {
         {owner && run.live && run.status !== "verifying" && <button className="btn line sm" onClick={() => setStop(true)}>Stop this run</button>}
       </div>
       <dl className="wb-meters">
-        <Meter k="Plan" v={run.progress.total ? `${run.progress.done} of ${run.progress.total}` : "Not written"} sub={run.progress.total ? "steps finished" : run.live ? "It has not planned yet" : "This run had no plan"} bar={run.progress.total ? run.progress.done / run.progress.total : undefined} />
+        {unticked(run)
+          ? <Meter k="Plan" v="Finished" sub={`the agent ticked off ${run.progress.done} of ${plural(run.progress.total, "planned step")}`} />
+          : <Meter k="Plan" v={run.progress.total ? `${run.progress.done} of ${run.progress.total}` : "Not written"} sub={run.progress.total ? "steps finished" : run.live ? "It has not planned yet" : "This run had no plan"} bar={run.progress.total ? run.progress.done / run.progress.total : undefined} />}
         <Meter k="Model calls" v={`${run.step} of ${run.max_steps}`} sub="allowed in this run" bar={run.step / run.max_steps} />
         {owner && <Meter k="Spent" v={fine(d.cost.spent_micro)} sub={`of ${usd(d.cost.budget_micro)} for this run`} bar={d.cost.spent_micro / Math.max(1, d.cost.budget_micro)} hot={d.cost.spent_micro / Math.max(1, d.cost.budget_micro) > 0.85} />}
         <Meter k={run.live ? "Working for" : "Took"} v={clock(took)} sub={run.live && run.timeout_at ? `stops ${until(run.timeout_at)} unless it waits on you` : run.ended_at ? `ended ${ago(run.ended_at)}` : "since it started"} />
@@ -232,11 +236,12 @@ const Block = ({ k, v }: { k: string; v: string }) => <div><p className="wb-bk">
 
 // ---------------------------------------------------------------- side
 
-function Plan({ plan, live }: { plan: any[]; live: boolean }) {
+function Plan({ plan, live, ended }: { plan: any[]; live: boolean; ended?: boolean }) {
   return (
     <section className="wb-card" aria-label="Plan">
       <h3 className="wb-h">Its plan</h3>
-      {plan.length ? <><Segments plan={plan} /><ol className="wb-plan">{plan.map((s, i) => <li key={i} data-s={s.status}><span className="wb-ps" aria-hidden="true" /><span><span className="sr">{s.status}: </span>{s.title}{s.note && <span className="small ash"> {s.note}</span>}</span></li>)}</ol></> : <p className="small ash">{live ? "It writes its plan in its first steps." : "It wrote no plan in this run."}</p>}
+      {ended && <p className="small ash">The run finished, but the agent stopped ticking off its plan along the way. The plan is shown as it last wrote it; the steps and result show what it actually did.</p>}
+      {plan.length ? <><Segments plan={plan} ended={ended} /><ol className="wb-plan" data-ended={ended || undefined}>{plan.map((s, i) => <li key={i} data-s={s.status}><span className="wb-ps" aria-hidden="true" /><span><span className="sr">{s.status}: </span>{s.title}{s.note && <span className="small ash"> {s.note}</span>}</span></li>)}</ol></> : <p className="small ash">{live ? "It writes its plan in its first steps." : "It wrote no plan in this run."}</p>}
     </section>
   );
 }
