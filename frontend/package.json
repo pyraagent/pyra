@@ -29,5 +29,10 @@
     "@vitejs/plugin-react": "^6.3.0",
     "typescript": "^7.0.2",
     "vite": "^8.3.8"
+  },
+  "overrides": {
+    "viem": {
+      "ws": "^8.23.0"
+    }
   }
 }
