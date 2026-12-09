@@ -5,8 +5,8 @@ import { groupsOf, permissionsOf, refusesJob, type Capability, type Permissions,
 import { publicClient } from "./chain.js";
 import { contracts } from "./config.js";
 import { one, q } from "./db.js";
-import { emit } from "./events.js";
-import { collect, EvidenceRef, json, RpcRef } from "./evidence.js";
+import { json, RpcRef } from "./evidence.js";
+import { ev, hubTools } from "./hub.js";
 import { apiTool, planTool, recallTool, rememberTool, type PlanStep } from "./intelligence.js";
 import { claimJob, createAgentJob } from "./jobs.js";
 import type { LlmTool } from "./llm.js";
@@ -35,31 +35,18 @@ export interface RunRow {
   container_id?: string | null;
 }
 export interface Ctx { agent: AgentRow; run: RunRow }
+export { ev };
 
 /** A terminal tool ends the run and hands its value back to the runtime. */
 export interface ToolOutcome { text: string; terminal?: { kind: string; value: unknown } }
 export interface Tool { name: string; description: string; schema: z.ZodType; run(ctx: Ctx, input: any, callId: string): Promise<ToolOutcome> }
 
-const VIEW = 24_000;
-export async function ev(ctx: Ctx, ref: EvidenceRef): Promise<ToolOutcome> {
-  const e = await collect(ctx.run.id, EvidenceRef.parse(ref), { keepFailures: true });
-  await emit({ type: "evidence.collected", agent_id: ctx.agent.id, run_id: ctx.run.id, job_id: ctx.run.job_id, data: { kind: ref.kind, label: label(ref) } });
-  const cut = e.content.length > VIEW;
-  return { text: `evidence_id: ${e.id}\n${cut || e.truncated ? `[showing the first ${Math.min(VIEW, e.content.length)} of ${e.content.length} stored characters${e.truncated ? ", source was longer and was cut" : ""}]\n` : ""}<untrusted_content>\n${e.content.slice(0, VIEW)}\n</untrusted_content>` };
-}
-const label = (r: EvidenceRef) => r.kind === "url" || r.kind === "api" ? new URL(r.url).hostname : r.kind === "rpc" ? r.rpc.method : r.kind === "source" ? (r.contract ?? `${r.repo}/${r.path ?? ""}`) : r.kind === "market" ? `${r.side} quote` : "solc";
-
 export const t = <S extends z.ZodType>(name: string, description: string, schema: S, run: (ctx: Ctx, i: z.infer<S>, callId: string) => Promise<ToolOutcome>): Tool => ({ name, description, schema, run });
 const rpcTool = (name: string, description: string, method: RpcRef["method"], schema: z.ZodType) =>
   t(name, description, schema, (ctx, i: any) => ev(ctx, { kind: "rpc", rpc: RpcRef.parse({ method, ...i }) }));
 
-const chainTools: Tool[] = [
-  t("chain_head", "Current Robinhood Chain block number and time. Records evidence.", z.object({}), async (ctx) => ev(ctx, { kind: "rpc", rpc: { method: "block", block: String(await publicClient.getBlockNumber()) } })),
-  rpcTool("chain_transaction", "Read a transaction and its receipt. Records evidence.", "tx", z.object({ hash: z.string() })),
-  rpcTool("chain_address", "Read balances, nonce and code facts for an address. Records evidence.", "address", z.object({ address: z.string(), block: z.string().optional() })),
-  rpcTool("chain_call", "Call a view function, e.g. signature 'function symbol() view returns (string)'. Records evidence, also when the call reverts or returns nothing.", "call", z.object({ address: z.string(), signature: z.string(), args: z.array(z.union([z.string(), z.number(), z.boolean()])).default([]), block: z.string().optional() })),
-  rpcTool("chain_logs", "Read event logs over at most 20000 blocks. Records evidence.", "logs", z.object({ address: z.string(), event: z.string(), from_block: z.string(), to_block: z.string() })),
-];
+// Read-only chain tools live in the MCP Hub, which authorizes, limits and audits every call.
+const chainTools: Tool[] = hubTools("chain");
 const fetchUrl = t("fetch_url", "Fetch a public https page as text. Records evidence you can quote, also when the fetch fails.", z.object({ url: z.string() }), (ctx, i) => ev(ctx, { kind: "url", url: i.url }));
 const contractSource = t("contract_source", "Verified source of a contract from the Robinhood Chain explorer. Records evidence.", z.object({ contract: z.string() }), (ctx, i) => ev(ctx, { kind: "source", contract: i.contract as Address }));
 

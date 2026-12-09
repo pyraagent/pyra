@@ -5,6 +5,7 @@ import { env } from "./config.js";
 import { one, pool, q, tx, type Q } from "./db.js";
 import { emit, setActivity } from "./events.js";
 import { settleVerdict } from "./jobs.js";
+import { callHub, hubTool, isHub } from "./hub.js";
 import { RetryableLlmError, type Llm } from "./llm.js";
 import { monitorPrompt, scheduleMonitors } from "./monitor.js";
 import { dispatchSchedules } from "./scheduler.js";
@@ -284,8 +285,10 @@ async function work(run: RunRow, agent: AgentRow, llm: Llm, signal: AbortSignal)
       const state = STATE[call.name] ?? "thinking";
       await setActivity(agent.id, { state, detail: call.name, run_id: run.id, job_id: run.job_id });
       const d = asked.get(call.id);
-      if (!tool) { text = `No tool named ${call.name}.`; isError = true; }
+      if (!tool && hubTool(call.name)) ({ text, isError } = await callHub({ agent, run }, call.name, call.input, call.id, "worker")); // not granted: refused and audited
+      else if (!tool) { text = `No tool named ${call.name}.`; isError = true; }
       else if (d && d.status !== "approved") { text = `Not done: your owner ${d.status === "expired" ? "did not answer in time" : "declined it"}${d.note ? `, saying: ${d.note}` : ""}. Do not try it again in this run.`; isError = true; }
+      else if (isHub(tool)) ({ text, isError } = await callHub({ agent, run }, call.name, call.input, call.id, "worker"));
       else {
         const p = tool.schema.safeParse(call.input);
         if (!p.success) { text = `Invalid input: ${p.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`; isError = true; }

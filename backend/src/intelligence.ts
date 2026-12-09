@@ -232,11 +232,7 @@ export const RUN_MINUTES: Record<RunRow["kind"], number> = { discovery: 8, job: 
 const TOOL_MS: Record<string, number> = { compile_solidity: 60_000, buy_report: 40_000 };
 export const toolMs = (name: string) => TOOL_MS[name] ?? 45_000;
 
-/** A tool that does not answer in time fails that call, and the agent decides what to do next. */
-export function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
-  let t: NodeJS.Timeout;
-  return Promise.race([p, new Promise<T>((_ok, no) => { t = setTimeout(() => no(new Error(`${what} timed out after ${Math.round(ms / 1000)}s`)), ms); })]).finally(() => clearTimeout(t));
-}
+export { withTimeout } from "./hub.js";
 
 // ------------------------------------------------------------------- sandbox
 
