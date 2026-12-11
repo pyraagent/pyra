@@ -4,11 +4,12 @@ import { req, useApi } from "../lib/api";
 import { ago, DOING, JOB, until, usd, works } from "../lib/format";
 import { AiCosts, BillingNote } from "./Billing";
 import { Feed } from "./Feed";
+import { Integrations } from "./Integrations";
 import { Money, Moves, TxList, VaultFacts } from "./Money";
 import { ActionError, ErrorState, Sigil, Skeleton, Status, Tabs, useAction, useToast } from "./ui";
 import { VaultPanel } from "./VaultPanel";
 
-type T = "now" | "vault" | "ai" | "money" | "settings";
+type T = "now" | "vault" | "ai" | "money" | "integrations" | "settings";
 /** The owner sees everything and can act. Anyone else sees the public profile and has no controls at all. */
 export function AgentSide({ a, mine, close, reload }: { a: any; mine: boolean; close: () => void; reload: () => void }) {
   const [tab, set] = useState<T>("now");
@@ -22,7 +23,7 @@ export function AgentSide({ a, mine, close, reload }: { a: any; mine: boolean; c
   return (
     <aside className="side" ref={ref} tabIndex={-1} aria-label={`${a.name} details`}>
       <header className="side-h"><Sigil kind={a.archetype} avatar={a.avatar} lit={lit} size={60} /><div><h2>{a.name}</h2><Status tone={a.status === "paused" ? "off" : lit ? "hot" : "off"}>{a.status === "paused" ? "Paused" : `${DOING[a.activity?.state] ?? "Idle"}${lit && a.activity?.since && !platform ? `, ${ago(a.activity.since)}` : ""}`}</Status></div><button className="x" onClick={close} aria-label="Close details"><svg viewBox="0 0 16 16" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M2 2l12 12M14 2L2 14" /></svg></button></header>
-      <Tabs<T> label="Agent details" value={tab} onChange={set} items={mine ? [["now", "Now"], ["vault", "Vault"], ...(a.kind === "hosted" ? [["ai", "AI costs"] as [T, string]] : []), ["money", "Money"], ["settings", "Settings"]] : platform ? [["now", "Now"]] : [["now", "Now"], ["vault", "Vault"], ["money", "Money"]]} />
+      <Tabs<T> label="Agent details" value={tab} onChange={set} items={mine ? [["now", "Now"], ["vault", "Vault"], ...(a.kind === "hosted" ? [["ai", "AI costs"] as [T, string]] : []), ["money", "Money"], ["integrations", "Connect"], ["settings", "Settings"]] : platform ? [["now", "Now"]] : [["now", "Now"], ["vault", "Vault"], ["money", "Money"]]} />
       {!d ? pub.error ? <ErrorState error={pub.error} retry={pub.reload} /> : <Skeleton rows={6} label="Loading agent" /> : (
         <div className="stack side-b">
           {tab === "now" && <>
@@ -36,6 +37,7 @@ export function AgentSide({ a, mine, close, reload }: { a: any; mine: boolean; c
           {tab === "vault" && (mine ? <VaultPanel a={d} reload={reload} /> : <VaultFacts v={d.vault} />)}
           {tab === "ai" && mine && <AiCosts a={d} reload={reload} />}
           {tab === "money" && <><Money a={d} /><h3>Ledger</h3><Moves rows={d.ledger} /><h3>Transactions PYRA sent</h3><TxList rows={d.txs} /></>}
+          {tab === "integrations" && mine && <Integrations a={d} />}
           {tab === "settings" && mine && <Settings a={d} reload={reload} close={close} />}
         </div>
       )}

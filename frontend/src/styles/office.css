@@ -36,6 +36,8 @@
 .side-h h2 { font-size: clamp(1.6rem, 2.6vw, 2.3rem); overflow-wrap: anywhere; margin-bottom: 5px; }
 .side-h .x { margin: 0; align-self: start; }
 .side-b { gap: 26px; }
+/* Six owner tabs share one row on a desktop: the panel is narrower than a page, so its tabs sit a little closer. */
+.side .tabs { column-gap: clamp(14px, 1.2vw, 18px); }
 .side-b section { gap: 12px; }
 .side .tbl td, .side .tbl th { padding-right: 10px; font-size: 0.89rem; }
 @media (prefers-reduced-motion: no-preference) { html:not([data-motion="off"]) .side { animation: side-in 0.5s var(--out); } }

@@ -31,6 +31,7 @@ developer.post("/developer/keys", requireUser, async (req, res) => {
 });
 
 // --------------------------------------------------------- webhooks, from the site
+// These routes only ever touch https webhooks. Telegram chats are linked and confirmed in telegram.ts.
 
 const Hook = z.object({ url: z.string().trim().max(500), events: z.array(z.enum(HOOK_EVENTS)).min(1).transform((v) => [...new Set(v)]) }).strict();
 const VIEW = "id, url, events, active, failures, disabled_reason, created_at";
@@ -46,29 +47,29 @@ async function addHook(agentId: string, body: unknown) {
   if (bad) throw new HttpError(400, "bad_url", bad);
   return tx(async (c) => {
     await c.query("SELECT 1 FROM agents WHERE id = $1 FOR UPDATE", [agentId]);
-    if ((await one<{ n: number }>("SELECT count(*)::int AS n FROM webhooks WHERE agent_id = $1", [agentId], c))!.n >= 3) throw new HttpError(409, "too_many_webhooks", "Three webhooks per agent");
+    if ((await one<{ n: number }>("SELECT count(*)::int AS n FROM webhooks WHERE agent_id = $1 AND channel = 'https'", [agentId], c))!.n >= 3) throw new HttpError(409, "too_many_webhooks", "Three webhooks per agent");
     const row = (await one(`INSERT INTO webhooks (agent_id, url, events) VALUES ($1,$2,$3) RETURNING ${VIEW}, secret_rev`, [agentId, i.url, i.events], c))!;
     const { secret_rev, ...view } = row;
     return { ...view, secret: webhookSecret(row.id, secret_rev), note: "The secret is shown once. Use it to check the pyra-signature header." };
   });
 }
-const listHooks = (agentId: string) => q(`SELECT ${VIEW}, (SELECT count(*)::int FROM webhook_deliveries d WHERE d.webhook_id = w.id AND d.status = 'delivered') AS delivered, (SELECT count(*)::int FROM webhook_deliveries d WHERE d.webhook_id = w.id AND d.status = 'queued') AS waiting FROM webhooks w WHERE agent_id = $1 ORDER BY created_at`, [agentId]);
-const deliveries = (agentId: string, hook: string, n: number) => q("SELECT d.id, d.event_key, d.payload->>'type' AS type, d.status, d.attempts, d.response, d.error, d.created_at, d.updated_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id WHERE w.id = $1 AND w.agent_id = $2 ORDER BY d.created_at DESC LIMIT $3", [hook, agentId, n]);
+const listHooks = (agentId: string) => q(`SELECT ${VIEW}, (SELECT count(*)::int FROM webhook_deliveries d WHERE d.webhook_id = w.id AND d.status = 'delivered') AS delivered, (SELECT count(*)::int FROM webhook_deliveries d WHERE d.webhook_id = w.id AND d.status = 'queued') AS waiting FROM webhooks w WHERE agent_id = $1 AND channel = 'https' ORDER BY created_at`, [agentId]);
+export const deliveries = (agentId: string, hook: string, n: number) => q("SELECT d.id, d.event_key, d.payload->>'type' AS type, d.status, d.attempts, d.response, d.error, d.created_at, d.updated_at FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id WHERE w.id = $1 AND w.agent_id = $2 ORDER BY d.created_at DESC LIMIT $3", [hook, agentId, n]);
 async function testHook(agentId: string, hook: string) {
-  const w = await one("SELECT id FROM webhooks WHERE id = $1 AND agent_id = $2 AND active", [hook, agentId]);
+  const w = await one("SELECT id FROM webhooks WHERE id = $1 AND agent_id = $2 AND active AND channel = 'https'", [hook, agentId]);
   if (!w) throw new HttpError(404, "not_found", "No live webhook with that id");
   const key = `ping_${Date.now()}`;
   await q("INSERT INTO webhook_deliveries (webhook_id, event_key, payload) VALUES ($1,$2,$3)", [w.id, key, JSON.stringify({ id: key, type: "ping", agent_id: agentId, job_id: null, tx_hash: null, data: {}, created_at: new Date().toISOString() })]);
   return { queued: key };
 }
 async function changeHook(agentId: string, hook: string, o: { rotate?: boolean; active?: boolean }) {
-  const w = await one(`UPDATE webhooks SET secret_rev = secret_rev + CASE WHEN $3 THEN 1 ELSE 0 END, active = COALESCE($4, active), failures = CASE WHEN $4 THEN 0 ELSE failures END, disabled_reason = CASE WHEN $4 THEN NULL ELSE disabled_reason END WHERE id = $1 AND agent_id = $2 RETURNING ${VIEW}, secret_rev`, [hook, agentId, !!o.rotate, o.active ?? null]);
+  const w = await one(`UPDATE webhooks SET secret_rev = secret_rev + CASE WHEN $3 THEN 1 ELSE 0 END, active = COALESCE($4, active), failures = CASE WHEN $4 THEN 0 ELSE failures END, disabled_reason = CASE WHEN $4 THEN NULL ELSE disabled_reason END WHERE id = $1 AND agent_id = $2 AND channel = 'https' RETURNING ${VIEW}, secret_rev`, [hook, agentId, !!o.rotate, o.active ?? null]);
   if (!w) throw new HttpError(404, "not_found", "No webhook with that id");
   const { secret_rev, ...view } = w;
   return o.rotate ? { ...view, secret: webhookSecret(w.id, secret_rev) } : view;
 }
 const Change = z.object({ rotate: z.boolean().optional(), active: z.boolean().optional() }).strict();
-const removeHook = async (agentId: string, hook: string) => { if (!(await one("DELETE FROM webhooks WHERE id = $1 AND agent_id = $2 RETURNING id", [hook, agentId]))) throw new HttpError(404, "not_found", "No webhook with that id"); return { removed: true }; };
+const removeHook = async (agentId: string, hook: string) => { if (!(await one("DELETE FROM webhooks WHERE id = $1 AND agent_id = $2 AND channel = 'https' RETURNING id", [hook, agentId]))) throw new HttpError(404, "not_found", "No webhook with that id"); return { removed: true }; };
 
 developer.get("/agents/:id/webhooks", requireUser, async (req, res) => { const a = await external(req); res.json({ webhooks: await listHooks(a.id), events: HOOK_EVENTS, configured: webhooksConfigured() }); });
 developer.post("/agents/:id/webhooks", requireUser, async (req, res) => { const a = await external(req); res.status(201).json(await addHook(a.id, req.body)); });

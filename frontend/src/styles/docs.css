@@ -28,3 +28,8 @@
 .deliv li { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 14px; padding: 9px 0; border-bottom: 1px solid var(--line); align-items: baseline; overflow-wrap: anywhere; }
 @media (max-width: 940px) { .dev-acc, .dev-two { grid-template-columns: 1fr; } }
 @media (max-width: 620px) { .deliv li { grid-template-columns: 1fr; gap: 4px; } }
+
+/* Integrations, in an agent's owner panel */
+.integ > section + section { border-top: 1px solid var(--line); padding-top: 18px; }
+.integ-list li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.integ-steps { padding-left: 1.3em; list-style: decimal; display: grid; gap: 4px; }

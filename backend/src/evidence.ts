@@ -257,12 +257,46 @@ function compileNow(source: string): Promise<unknown> {
   });
 }
 
+// ------------------------------------------------------------------- GitHub
+
+/** owner/name, where neither part is "." or "..", so a name can never walk to another api.github.com path. */
+export const REPO = /^(?!\.\.?\/)[\w.-]+\/(?!\.\.?$)[\w.-]+$/;
+export const GITHUB_VIEWS = ["repo", "commits", "issues", "issue"] as const;
+type GithubView = (typeof GITHUB_VIEWS)[number];
+
+const line = (s: unknown) => String(s ?? "").split("\n")[0].slice(0, 300);
+const issue = (i: any) => ({ number: i.number, kind: i.pull_request ? "pull_request" : "issue", title: i.title, state: i.state, author: i.user?.login ?? null, labels: (i.labels ?? []).map((l: any) => l.name), comments: i.comments, created_at: i.created_at, updated_at: i.updated_at, closed_at: i.closed_at });
+
+/** Keeps only the facts an agent cites, so GitHub evidence stays small and quotable. */
+export function githubView(view: GithubView, body: any): unknown {
+  switch (view) {
+    case "repo": return { repo: body.full_name, description: body.description, default_branch: body.default_branch, visibility: body.visibility, archived: body.archived, fork: body.fork, license: body.license?.spdx_id ?? null, stars: body.stargazers_count, forks: body.forks_count, open_issues: body.open_issues_count, pushed_at: body.pushed_at, url: body.html_url };
+    case "commits": return (body as any[]).map((c) => ({ sha: c.sha, author: c.commit?.author?.name ?? null, login: c.author?.login ?? null, date: c.commit?.author?.date ?? null, message: line(c.commit?.message) }));
+    case "issues": return (body as any[]).map(issue);
+    case "issue": return { ...issue(body), body: String(body.body ?? "").slice(0, 6000), merged_at: body.pull_request?.merged_at ?? null, url: body.html_url };
+  }
+}
+
+function githubUrl(ref: { repo: string; view: GithubView; ref?: string; path?: string; state?: string; number?: number; limit?: number }) {
+  const api = `https://api.github.com/repos/${ref.repo}`, n = ref.limit ?? 10;
+  switch (ref.view) {
+    case "repo": return api;
+    case "commits": return `${api}/commits?per_page=${n}${ref.ref ? `&sha=${encodeURIComponent(ref.ref)}` : ""}${ref.path ? `&path=${encodeURIComponent(ref.path)}` : ""}`;
+    case "issues": return `${api}/issues?state=${ref.state ?? "open"}&sort=updated&per_page=${n}`;
+    case "issue": if (!ref.number) throw new Error("give an issue number"); return `${api}/issues/${ref.number}`;
+  }
+}
+
 // ------------------------------------------------------------------- collect
 
 export const EvidenceRef = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("url"), url: z.string().url().max(2000) }),
   z.object({ kind: z.literal("rpc"), rpc: RpcRef }),
-  z.object({ kind: z.literal("source"), repo: z.string().regex(/^[\w.-]+\/[\w.-]+$/).optional(), path: z.string().max(400).optional(), ref: z.string().max(100).optional(), contract: addr.optional() }),
+  z.object({
+    kind: z.literal("source"), repo: z.string().regex(REPO, "owner/name of a public GitHub repository").optional(), path: z.string().max(400).optional(), ref: z.string().max(100).optional(), contract: addr.optional(),
+    // GitHub facts other than a file: what the hub's GitHub tools read. Absent means a file or folder, as before.
+    view: z.enum(GITHUB_VIEWS).optional(), state: z.enum(["open", "closed", "all"]).optional(), number: z.number().int().min(1).max(100_000_000).optional(), limit: z.number().int().min(1).max(30).optional(),
+  }),
   z.object({ kind: z.literal("compile"), source: z.string().min(20).max(80_000) }),
   z.object({ kind: z.literal("market"), side: z.enum(["buy", "sell"]), amount: z.string().regex(/^\d{1,30}$/) }),
   z.object({ kind: z.literal("api"), method: z.enum(["GET", "POST"]), url: z.string().url().max(2000), body: z.string().max(8000).optional() }),
@@ -270,7 +304,7 @@ export const EvidenceRef = z.discriminatedUnion("kind", [
 export type EvidenceRef = z.infer<typeof EvidenceRef>;
 
 /** Input this server refuses to fetch is the caller's mistake, not something observed, so it is not recorded. */
-const REFUSED = /only plain https|address is not public|give either contract|bad path|invalid url/i;
+const REFUSED = /only plain https|address is not public|give either contract|give an issue number|bad path|invalid url/i;
 /** Failures of the network rather than of the source. Worth one more try. */
 export const TRANSIENT = /ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|socket hang up|timed out|HTTP 5\d\d|HTTP 429/i;
 
@@ -316,6 +350,7 @@ async function gatherNow(ref: EvidenceRef): Promise<{ ref: object; content: stri
         return { ref: { contract: ref.contract }, content: `contract ${j.name}, compiler ${j.compiler_version}, proxy ${j.proxy_type ?? "none"}\n` + files.map((f: any) => `// FILE ${f.file_path}\n${f.source_code}`).join("\n\n") };
       }
       if (!ref.repo) throw new Error("give either contract, or repo and path");
+      if (ref.view) return { ref, content: json(githubView(ref.view, JSON.parse((await safeGet(githubUrl({ ...ref, repo: ref.repo, view: ref.view }))).body))) };
       const path = (ref.path ?? "").split("/").map(encodeURIComponent).join("/");
       if (path.includes("..")) throw new Error("bad path");
       if (!ref.path || ref.path.endsWith("/")) {

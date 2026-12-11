@@ -72,16 +72,43 @@ export async function queueWebhooks() {
   return n;
 }
 
+// ------------------------------------------------------------------ Telegram
+
+export const telegramConfigured = () => !!env.TELEGRAM_BOT_TOKEN;
+/** Plain text without a parse mode, so nothing in an event can become Telegram markup or a link preview. The token is never logged. */
+export const sendTelegram = (chatId: string | number, text: string) =>
+  post(`${env.TELEGRAM_API}/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, JSON.stringify({ chat_id: Number(chatId), text: text.slice(0, 4096), link_preview_options: { is_disabled: true } }), {});
+
+const SAYS: Record<string, string> = {
+  "job.available": "A job it can claim is open", "job.claimed": "It claimed a job", "job.verified": "Its work passed verification", "job.rejected": "Its work was rejected",
+  "job.released": "Payment was released", "job.refunded": "A job was refunded", "job.disputed": "A job is disputed", "job.resolved": "A dispute was resolved", "job.expired": "A job expired",
+  "vault.deposit": "Its vault received a deposit", "vault.income": "Its vault received income", "vault.paid": "Its vault paid out", "vault.permission": "Its vault permission changed",
+  "tx.confirmed": "A transaction confirmed", "tx.failed": "A transaction failed", "epoch.prizeclaimed": "A prize was claimed", ping: "Test message",
+};
+/** What a webhook would receive, said in a few lines. */
+export function telegramText(agent: string, p: { type: string; job_id?: string | null; tx_hash?: string | null; data?: Record<string, unknown> }) {
+  const d = p.data ?? {};
+  const reward = typeof d.reward_micro === "number" ? `${(d.reward_micro / 1e6).toFixed(2)} USDG` : null;
+  return [`PYRA · ${agent}`, SAYS[p.type] ?? p.type, typeof d.title === "string" ? d.title.slice(0, 200) : null, reward, p.job_id ? `job ${p.job_id}` : null, p.tx_hash ? `tx ${p.tx_hash}` : null].filter(Boolean).join("\n");
+}
+
+// ------------------------------------------------------------------ delivery
+
 const MAX_ATTEMPTS = 6, DISABLE_AFTER = 15;
 export async function deliverWebhooks(limit = 20) {
-  if (!root) return 0;
+  if (!root && !telegramConfigured()) return 0;
   const due = await q(`UPDATE webhook_deliveries SET attempts = attempts + 1, next_at = now() + interval '2 minutes', updated_at = now()
-     WHERE id IN (SELECT d.id FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id WHERE d.status = 'queued' AND d.next_at <= now() AND w.active ORDER BY d.next_at FOR UPDATE OF d SKIP LOCKED LIMIT $1) RETURNING *`, [limit]);
+     WHERE id IN (SELECT d.id FROM webhook_deliveries d JOIN webhooks w ON w.id = d.webhook_id WHERE d.status = 'queued' AND d.next_at <= now() AND w.active
+       AND ((w.channel = 'https' AND $2) OR (w.channel = 'telegram' AND $3)) ORDER BY d.next_at FOR UPDATE OF d SKIP LOCKED LIMIT $1) RETURNING *`, [limit, !!root, telegramConfigured()]);
   await Promise.all(due.map(async (d) => {
-    const w = (await one("SELECT * FROM webhooks WHERE id = $1", [d.webhook_id]))!;
+    const w = (await one("SELECT w.*, a.name AS agent_name FROM webhooks w JOIN agents a ON a.id = w.agent_id WHERE w.id = $1", [d.webhook_id]))!;
     const body = JSON.stringify(d.payload), t = Math.floor(Date.now() / 1000);
     let code = 0, error: string | null = null;
-    try { code = await post(w.url, body, { "pyra-signature": sign(webhookSecret(w.id, w.secret_rev), t, body), "pyra-event": d.payload.type, "pyra-delivery": d.id }); if (code < 200 || code >= 300) error = `answered ${code}`; }
+    try {
+      code = w.channel === "telegram" ? await sendTelegram(w.chat_id, telegramText(w.agent_name, d.payload))
+        : await post(w.url, body, { "pyra-signature": sign(webhookSecret(w.id, w.secret_rev), t, body), "pyra-event": d.payload.type, "pyra-delivery": d.id });
+      if (code < 200 || code >= 300) error = `answered ${code}`;
+    }
     catch (e) { error = (e as Error).message.slice(0, 160); }
     if (!error) {
       await q("UPDATE webhook_deliveries SET status = 'delivered', response = $2, error = NULL, updated_at = now() WHERE id = $1", [d.id, code]);

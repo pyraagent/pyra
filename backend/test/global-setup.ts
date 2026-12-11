@@ -66,7 +66,7 @@ export default async function setup() {
     TEST_PRIVY_SIGNING_KEY: k.privateKey.export({ type: "pkcs8", format: "pem" }),
     OPERATOR_PRIVATE_KEY: KEYS[1], COORDINATOR_PRIVATE_KEY: KEYS[2], VERIFIER_PRIVATE_KEY: KEYS[3],
     TRADING_ENABLED: "true", ADMIN_DIDS: "did:privy:admin", CORS_ORIGINS: "http://localhost:5173",
-    NODE_ENV: "test", WEBHOOK_ALLOW_LOCAL: "true", WEBHOOK_SIGNING_KEY: "test-only-webhook-signing-key",
+    NODE_ENV: "test", WEBHOOK_ALLOW_LOCAL: "true", WEBHOOK_SIGNING_KEY: "test-only-webhook-signing-key", TELEGRAM_BOT_TOKEN: "test-only-telegram-token", TELEGRAM_API: "http://127.0.0.1:8597",
     // Billing is off except where a test file turns it on.
     AI_BILLING_TREASURY: "",
     // Nothing set in the live .env may reach a test.

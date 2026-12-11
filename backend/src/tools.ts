@@ -52,7 +52,8 @@ const contractSource = t("contract_source", "Verified source of a contract from 
 
 const codeTools: Tool[] = [
   contractSource,
-  t("github_file", "Read a public GitHub file, or list a folder when path is empty or ends with a slash. Records evidence.", z.object({ repo: z.string(), path: z.string().default(""), ref: z.string().optional() }), (ctx, i) => ev(ctx, { kind: "source", ...i })),
+  // GitHub reads live in the MCP Hub, which authorizes, limits and audits every call.
+  ...hubTools("code"),
   t("compile_solidity", "Compile a single self-contained Solidity file with solc 0.8.30. Returns errors, warnings, sizes. Records evidence.", z.object({ source: z.string() }), (ctx, i) => ev(ctx, { kind: "compile", source: i.source })),
 ];
 const marketTools: Tool[] = [

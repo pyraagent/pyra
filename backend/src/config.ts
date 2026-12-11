@@ -12,7 +12,7 @@ import { z } from "zod";
 export const MAINNET_EXECUTION_APPROVED: boolean = true;
 
 /** Any NAME can come from a file instead, as NAME_FILE. Mounted secrets then never appear in a process list or a container's settings. */
-for (const k of Object.keys(process.env)) if (k.endsWith("_FILE") && /KEY|SECRET|DATABASE_URL|RPC_URL/.test(k)) {
+for (const k of Object.keys(process.env)) if (k.endsWith("_FILE") && /KEY|SECRET|TOKEN|DATABASE_URL|RPC_URL/.test(k)) {
   const name = k.slice(0, -5), file = process.env[k]!.trim();
   if (file && !process.env[name]) process.env[name] = readFileSync(file, "utf8").trim();
 }
@@ -78,6 +78,9 @@ const Env = z.object({
   /** Derives webhook signing secrets. Falls back to the Privy app secret, which is already private to the server. */
   WEBHOOK_SIGNING_KEY: opt,
   WEBHOOK_ALLOW_LOCAL: bool,
+  /** The PYRA bot's token. Without it, Telegram notifications are off. */
+  TELEGRAM_BOT_TOKEN: opt,
+  TELEGRAM_API: z.string().default("https://api.telegram.org"),
   /** Where AI charges are paid. Empty leaves billing off, and PYRA covers model costs. A receiving address only: the server never holds its key. */
   AI_BILLING_TREASURY: opt.refine((v) => !v || isAddress(v), "must be an address"),
   AI_MARKUP_BPS: z.coerce.number().int().min(0).max(5000).default(0),

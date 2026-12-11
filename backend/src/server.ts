@@ -7,6 +7,7 @@ import { WebSocket, WebSocketServer } from "ws";
 import { billingOn } from "./billing.js";
 import { builder } from "./builder.js";
 import { hub } from "./hub.js";
+import { telegram } from "./telegram.js";
 import { community } from "./community.js";
 import { developer, devV1 } from "./developer.js";
 import { guests } from "./guests.js";
@@ -46,7 +47,7 @@ export function createApp() {
   app.use("/v1", window(120));
   app.use("/x402", window(30));
   const reads = window(600), writes = window(60);
-  app.use("/api", money, builder, guests, developer, market, workbench, scheduler, hub, community, api);
+  app.use("/api", money, builder, guests, developer, market, workbench, scheduler, hub, telegram, community, api);
   app.use("/v1", devV1, v1);
   app.get("/x402/reports/:id", sellReport);
   app.use((_req, res) => { res.status(404).json({ error: "not_found" }); });

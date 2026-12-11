@@ -2,8 +2,8 @@
  * MCP Hub, phase 1: one registry of read-only tools, and one way to call them.
  *
  * Every call, from the worker or from an MCP client, goes through callHub: isolation and authorization, input validation,
- * a rate limit, a timeout, and an audit row. Phase 1 registers read-only Robinhood Chain tools only. There are no remote
- * MCP servers, no keys and no writes: a hub tool reads public chain state through the shared viem client and records evidence.
+ * a rate limit, a timeout, and an audit row. The registry holds read-only Robinhood Chain tools (phase 1) and read-only
+ * public GitHub tools (phase 2). There are no remote MCP servers, no keys and no writes: a hub tool reads public state and records evidence.
  */
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
@@ -15,7 +15,7 @@ import { HttpError, requireUser } from "./auth.js";
 import { publicClient } from "./chain.js";
 import { one, q, tx } from "./db.js";
 import { emit } from "./events.js";
-import { collect, EvidenceRef, RpcRef } from "./evidence.js";
+import { collect, EvidenceRef, REPO, RpcRef } from "./evidence.js";
 import { parse, uuid } from "./http.js";
 import type { AgentRow, Ctx, Tool, ToolOutcome } from "./tools.js";
 
@@ -51,6 +51,8 @@ export interface HubTool extends Tool {
   /** Calls per agent per minute, before any policy lowers it. */
   perMinute: number;
   schema: z.ZodObject;
+  /** Reads one GitHub repository, named by its `repo` input, so the owner's repository allowlist applies. */
+  repo?: true;
 }
 
 const REGISTRY = new Map<string, HubTool>();
@@ -104,25 +106,51 @@ register({
   },
 });
 
+// ------------------------------------------------------------------ GitHub tools (read-only, public repositories, no token)
+
+const Repo = z.string().regex(REPO, "owner/name of a public GitHub repository");
+const github = (name: string, title: string, description: string, schema: z.ZodObject, toRef: (i: any) => object) =>
+  register({ name, title, description, group: "code", schema, timeoutMs: 30_000, perMinute: 20, repo: true, run: (ctx, i) => ev(ctx, { kind: "source", ...toRef(i) } as EvidenceRef) });
+
+// github_file keeps the exact name, description and schema it had before the hub, so the model sees the same tool.
+github("github_file", "GitHub file", "Read a public GitHub file, or list a folder when path is empty or ends with a slash. Records evidence.",
+  z.object({ repo: z.string(), path: z.string().default(""), ref: z.string().optional() }), (i) => i);
+github("github_repo", "GitHub repository", "Facts about a public GitHub repository: description, default branch, license, archived, stars, forks, open issues and last push. Records evidence.",
+  z.object({ repo: Repo }), (i) => ({ repo: i.repo, view: "repo" }));
+github("github_commits", "GitHub commits", "Recent commits of a public GitHub repository, newest first: sha, author, date and the first line of the message. Optionally on one branch or for one path. Records evidence.",
+  z.object({ repo: Repo, ref: z.string().max(100).optional().describe("branch, tag or sha"), path: z.string().max(400).optional(), limit: z.number().int().min(1).max(30).default(10) }), (i) => ({ ...i, view: "commits" }));
+github("github_issues", "GitHub issues", "Issues and pull requests of a public GitHub repository, most recently updated first: number, title, state, kind, author, labels and dates. Records evidence.",
+  z.object({ repo: Repo, state: z.enum(["open", "closed", "all"]).default("open"), limit: z.number().int().min(1).max(30).default(10) }), (i) => ({ ...i, view: "issues" }));
+github("github_issue", "GitHub issue", "One issue or pull request of a public GitHub repository, with its text and, for a pull request, when it merged. Records evidence.",
+  z.object({ repo: Repo, number: z.number().int().min(1) }), (i) => ({ ...i, view: "issue" }));
+
 // ------------------------------------------------------------------ policies
 
 export const PolicyInput = z.object({
   denied_tools: z.array(z.string().refine((s) => s === "*" || REGISTRY.has(s), "not a hub tool")).max(64).default([]).transform((v) => [...new Set(v)]),
   calls_per_minute: z.number().int().min(1).max(120).nullable().default(null),
+  /** Null: any public repository. Otherwise owner/name or owner/*. */
+  github_repos: z.array(z.string().regex(/^[\w.-]+\/([\w.-]+|\*)$/, "owner/name or owner/*")).max(50).nullable().default(null).transform((v) => v && [...new Set(v.map((x) => x.toLowerCase()))]),
 });
 type Policy = z.infer<typeof PolicyInput>;
-const NONE: Policy = { denied_tools: [], calls_per_minute: null };
+const NONE: Policy = { denied_tools: [], calls_per_minute: null, github_repos: null };
 
 async function policies(agent: Pick<AgentRow, "id" | "owner_user_id">) {
-  const rows = await q<{ scope: string } & Policy>("SELECT scope, denied_tools, calls_per_minute FROM mcp_policies WHERE (scope = 'agent' AND subject_id = $1) OR (scope = 'owner' AND subject_id = $2)", [agent.id, agent.owner_user_id]);
+  const rows = await q<{ scope: string } & Policy>("SELECT scope, denied_tools, calls_per_minute, github_repos FROM mcp_policies WHERE (scope = 'agent' AND subject_id = $1) OR (scope = 'owner' AND subject_id = $2)", [agent.id, agent.owner_user_id]);
   return { owner: rows.find((r) => r.scope === "owner") ?? NONE, agent: rows.find((r) => r.scope === "agent") ?? NONE };
 }
 const denies = (p: Policy, tool: string) => p.denied_tools.includes("*") || p.denied_tools.includes(tool);
+/** A policy without a list allows every repository. Names are compared without case, as GitHub does. */
+export const repoAllowed = (list: string[] | null, repo: string) => {
+  if (!list) return true;
+  const r = repo.toLowerCase();
+  return list.some((e) => e === r || (e.endsWith("/*") && r.startsWith(e.slice(0, -1)) && !r.slice(e.length - 1).includes("/")));
+};
 
 /** Platform monitor agents read the chain for their checks and own nothing. Everyone else gets what the owner's tool groups grant. */
 const granted = (agent: AgentRow) => agent.role === "platform" ? new Set<ToolGroup>(["chain", "market", "code"]) : groupsOf(agent);
 
-type Verdict = { ok: true; perMinute: number } | { ok: false; status: "unknown_tool" | "denied"; reason: string };
+type Verdict = { ok: true; perMinute: number; policy: { owner: Policy; agent: Policy } } | { ok: false; status: "unknown_tool" | "denied"; reason: string };
 /** Isolation first: a call only ever acts for the agent that owns the run. Then the tool groups, then the owner's and the agent's policies. */
 export async function authorize(ctx: Ctx, name: string): Promise<Verdict> {
   const tool = REGISTRY.get(name);
@@ -132,7 +160,7 @@ export async function authorize(ctx: Ctx, name: string): Promise<Verdict> {
   const p = await policies(ctx.agent);
   if (denies(p.owner, name)) return { ok: false, status: "denied", reason: `Your owner turned off ${name} for all their agents.` };
   if (denies(p.agent, name)) return { ok: false, status: "denied", reason: `Your owner turned off ${name} for this agent.` };
-  return { ok: true, perMinute: Math.min(tool.perMinute, p.owner.calls_per_minute ?? 120, p.agent.calls_per_minute ?? 120) };
+  return { ok: true, perMinute: Math.min(tool.perMinute, p.owner.calls_per_minute ?? 120, p.agent.calls_per_minute ?? 120), policy: p };
 }
 
 /** The hub tools this agent may call right now. MCP clients see this list; the worker keeps its run's list stable and checks each call. */
@@ -165,6 +193,9 @@ export async function callHub(ctx: Ctx, name: string, input: unknown, callId: st
   if (size > MAX_INPUT) return refuse("invalid", `Invalid input: larger than ${MAX_INPUT} bytes.`);
   const p = tool.schema.safeParse(input ?? {});
   if (!p.success) return refuse("invalid", `Invalid input: ${p.error.issues.map((i) => `${i.path.join(".") || "input"}: ${i.message}`).join("; ").slice(0, 400)}`);
+  const repo = tool.repo ? String((p.data as { repo: string }).repo) : null;
+  if (repo && !repoAllowed(v.policy.owner.github_repos, repo)) return refuse("denied", `Your owner has not allowed ${repo.slice(0, 100)} for their agents.`);
+  if (repo && !repoAllowed(v.policy.agent.github_repos, repo)) return refuse("denied", `Your owner has not allowed ${repo.slice(0, 100)} for this agent.`);
 
   // Counted and claimed under one lock per owner, so workers running in parallel cannot both take the last slot.
   const slot = await tx(async (c) => {
@@ -224,21 +255,25 @@ hub.get("/mcp/tools", (_req, res) => {
   res.json(hubTools().map((t) => ({ ...spec(t), group: t.group, per_minute: t.perMinute, timeout_ms: t.timeoutMs })));
 });
 
-async function ownAgent(req: { params: { id?: string }; user?: { id: string } }) {
+export async function ownAgent(req: { params: { id?: string }; user?: { id: string } }) {
   const a = await one("SELECT id FROM agents WHERE id = $1 AND owner_user_id = $2 AND status <> 'retired'", [uuid(req.params.id), req.user!.id]);
   if (!a) throw new HttpError(404, "not_found", "That agent is not yours");
   return a.id as string;
 }
 const policyOf = async (scope: "owner" | "agent", id: string) =>
-  (await one("SELECT denied_tools, calls_per_minute, updated_at FROM mcp_policies WHERE scope = $1 AND subject_id = $2", [scope, id])) ?? { ...NONE, updated_at: null };
+  (await one("SELECT denied_tools, calls_per_minute, github_repos, updated_at FROM mcp_policies WHERE scope = $1 AND subject_id = $2", [scope, id])) ?? { ...NONE, updated_at: null };
 const savePolicy = (scope: "owner" | "agent", id: string, p: Policy) => one(
-  `INSERT INTO mcp_policies (scope, subject_id, denied_tools, calls_per_minute) VALUES ($1,$2,$3,$4)
-   ON CONFLICT (scope, subject_id) DO UPDATE SET denied_tools = EXCLUDED.denied_tools, calls_per_minute = EXCLUDED.calls_per_minute, updated_at = now()
-   RETURNING denied_tools, calls_per_minute, updated_at`, [scope, id, p.denied_tools, p.calls_per_minute]);
+  `INSERT INTO mcp_policies (scope, subject_id, denied_tools, calls_per_minute, github_repos) VALUES ($1,$2,$3,$4,$5)
+   ON CONFLICT (scope, subject_id) DO UPDATE SET denied_tools = EXCLUDED.denied_tools, calls_per_minute = EXCLUDED.calls_per_minute, github_repos = EXCLUDED.github_repos, updated_at = now()
+   RETURNING denied_tools, calls_per_minute, github_repos, updated_at`, [scope, id, p.denied_tools, p.calls_per_minute, p.github_repos]);
 
 hub.get("/mcp/policy", requireUser, async (req, res) => { res.json(await policyOf("owner", req.user!.id)); });
 hub.put("/mcp/policy", requireUser, async (req, res) => { res.json(await savePolicy("owner", req.user!.id, parse(PolicyInput, req.body))); });
-hub.get("/agents/:id/mcp/policy", requireUser, async (req, res) => { res.json(await policyOf("agent", await ownAgent(req))); });
+/** The agent's own policy, plus what the Integrations panel needs to explain it: the owner-wide list, and whether the agent has the GitHub tools at all. */
+hub.get("/agents/:id/mcp/policy", requireUser, async (req, res) => {
+  const id = await ownAgent(req), a = (await one<AgentRow>("SELECT * FROM agents WHERE id = $1", [id]))!;
+  res.json({ ...(await policyOf("agent", id)), owner_github_repos: (await policyOf("owner", req.user!.id)).github_repos, github_tools: granted(a).has("code") });
+});
 hub.put("/agents/:id/mcp/policy", requireUser, async (req, res) => { const id = await ownAgent(req); res.json(await savePolicy("agent", id, parse(PolicyInput, req.body))); });
 hub.get("/agents/:id/mcp/calls", requireUser, async (req, res) => {
   res.json(await q("SELECT id, run_id, tool, transport, status, input, error, ms, created_at FROM mcp_calls WHERE agent_id = $1 ORDER BY id DESC LIMIT 100", [await ownAgent(req)]));
