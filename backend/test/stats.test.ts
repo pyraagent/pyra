@@ -79,18 +79,45 @@ describe("the public network dashboard", () => {
     expect(s.mcp.refused - before.mcp.refused).toBe(1);
     expect(s.mcp.tools.find((x: any) => x.tool === "github_repo")?.n).toBeGreaterThanOrEqual(1);
     expect(s.mcp.available).toBe(11);
-    expect(mine(s, a.slug)).toMatchObject({ state: "active", executions: 2, ok: 1, failed: 1 });
+    expect(mine(s, a.slug)).toMatchObject({ state: "idle", executions: 2, ok: 1, failed: 1 }); // past runs never make it look busy
     expect(s.daily).toHaveLength(30);
     expect(s.daily.at(-1).ok - before.daily.at(-1).ok).toBe(1);
 
     const live = await run(a.id, "task", "running");
-    expect(mine(await buildStats(1000), a.slug).state).toBe("working");
+    expect(mine(await buildStats(1000), a.slug).state).toBe("running");
     await q("UPDATE runs SET status = 'done', ended_at = now() WHERE id = $1", [live.id]);
     await q("UPDATE agents SET status = 'paused' WHERE id = $1", [a.id]);
     s = await buildStats(1000);
     expect(mine(s, a.slug).state).toBe("paused");
     expect(s.network.registered - before.network.registered).toBe(1);
-    expect(s.network.working + s.network.active + s.network.idle + s.network.paused).toBe(s.network.registered);
+    expect(s.network.running + s.network.scheduled + s.network.available + s.network.idle + s.network.paused).toBe(s.network.registered);
+  });
+
+  it("labels state from records: scheduled only when the schedule can run, available only when the worker would take a job", async () => {
+    const owner = who(), a = await agent(owner, `Sched${seq}`), b = await agent(owner, `Avail${seq}`);
+    const state = async (x: any) => mine(await buildStats(1000), x.slug).state;
+    await q(`INSERT INTO agent_schedules (agent_id, cadence, every_hours, prompt, run_budget_micro, daily_budget_micro, slot_at, next_run_at)
+             VALUES ($1, 'every', 6, 'Read the chain head and write a short note.', 100000, 200000, now() + interval '1 year', now() + interval '1 year')`, [a.id]);
+    expect(await state(a)).toBe("scheduled");
+    await q("UPDATE agents SET ai_state = 'paused' WHERE id = $1", [a.id]); // its vault cannot pay, so nothing will run
+    expect(await state(a)).toBe("idle");
+    await q("UPDATE agents SET ai_state = 'ok' WHERE id = $1", [a.id]);
+    await q("UPDATE agent_schedules SET paused = true WHERE agent_id = $1", [a.id]);
+    expect(await state(a)).toBe("idle");
+
+    expect(await state(b)).toBe("idle"); // custom work only, and its owner allows no jobs
+    await q(`UPDATE agents SET capabilities = '{research}', permissions = permissions || '{"claim_unpaid": true}' WHERE id = $1`, [b.id]);
+    expect(await state(b)).toBe("available");
+    await q("UPDATE agents SET availability = 'away' WHERE id = $1", [b.id]);
+    expect(await state(b)).toBe("idle");
+    await q("UPDATE agents SET availability = 'open', ai_state = 'paused' WHERE id = $1", [b.id]);
+    expect(await state(b)).toBe("idle");
+
+    const [vex] = await q("SELECT slug, id FROM agents WHERE slug = 'vex'");
+    await q("INSERT INTO heartbeats (name, at) VALUES ('monitor:vex', now() - interval '1 hour') ON CONFLICT (name) DO UPDATE SET at = excluded.at");
+    if (!(await one("SELECT 1 FROM runs WHERE agent_id = $1 AND status IN ('queued','running','verifying')", [vex.id]))) expect(await state(vex)).not.toBe("scheduled");
+    await q("UPDATE heartbeats SET at = now() WHERE name = 'monitor:vex'");
+    expect(["running", "scheduled"]).toContain(await state(vex));
   });
 
   it("counts jobs and verdicts like production history: taken, completed, not completed, and the last day apart", async () => {
@@ -122,10 +149,10 @@ describe("the public network dashboard", () => {
     expect([dj("taken"), dj("completed"), dj("completed_day")]).toEqual([3, 2, 1]);
   });
 
-  it("orders the grid working, active, idle, paused and shows at most eight", async () => {
+  it("orders the grid running, scheduled, available, idle, paused and shows at most eight", async () => {
     const s = await buildStats();
     expect(s.agents.length).toBeLessThanOrEqual(8);
-    const rank = { working: 0, active: 1, idle: 2, paused: 3 } as Record<string, number>;
+    const rank = { running: 0, scheduled: 1, available: 2, idle: 3, paused: 4 } as Record<string, number>;
     const all = (await buildStats(1000)).agents.map((a: any) => rank[a.state]);
     expect(all).toEqual([...all].sort((x, y) => x - y));
   });

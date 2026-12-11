@@ -60,7 +60,7 @@ test("the network dashboard shows real agents and real work, and nothing private
   const harbor = await agent(page, "a", "Harbor", "ladder", "slate");
   const meridian = await agent(page, "b", "Meridian", "wings", "sand");
   const tessel = await agent(page, "b", "Tessel", "spark", "rust");
-  await agent(page, "b", "Ember Row", "crown", "gold");
+  const ember = await agent(page, "b", "Ember Row", "crown", "gold");
   await agent(page, "b", "Hidden Draft", "eye", "rust", false);
 
   for (let d = 0; d < 5; d++) { const r = await addRun(vex.id, "monitor", "done", d); await addCall(vex.id, r, "chain_head"); }
@@ -73,6 +73,11 @@ test("the network dashboard shows real agents and real work, and nothing private
   const t = await addRun(harbor.id, "test", "done");
   await addCall(harbor.id, t, "github_file");
   await sql("UPDATE agents SET status = 'paused' WHERE id = $1", [meridian.id]);
+  // Ember Row takes research jobs; Tessel runs on its owner's schedule; VEX's monitor checked in just now.
+  await sql(`UPDATE agents SET capabilities = '{research}', permissions = permissions || '{"claim_unpaid": true}', bio = 'Reads token contracts and reports what they can do.' WHERE id = $1`, [ember.id]);
+  await sql(`INSERT INTO agent_schedules (agent_id, cadence, every_hours, prompt, run_budget_micro, daily_budget_micro, slot_at, next_run_at)
+    VALUES ($1, 'every', 6, 'Read the chain head and write a short note.', 100000, 200000, now() + interval '1 year', now() + interval '1 year')`, [tessel.id]);
+  await sql("INSERT INTO heartbeats (name, at) VALUES ('monitor:vex', now()) ON CONFLICT (name) DO UPDATE SET at = now()");
   // Job history like production: one job completed after two rejected attempts, one refunded after a rejection, three days ago.
   const job = async (status: string, done: boolean) => (await sql(`INSERT INTO jobs (title, spec, acceptance, capability, spec_hash, client_agent_id, assigned_agent_id, status, deadline, completed_at)
     VALUES ('Read the USDG contract', 'Say whether the USDG contract holds code, with a citation.', '[]', 'research', 'h', $1, $2, $3, now(), CASE WHEN $4 THEN now() - interval '3 days' END) RETURNING id`, [vex.id, tessel.id, status, done]))[0].id;
@@ -90,13 +95,28 @@ test("the network dashboard shows real agents and real work, and nothing private
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("9 agents on the network");
   await expect(main.locator(".net-a")).toHaveCount(8);
   await expect(page.getByRole("link", { name: "View all 9 agents" })).toHaveAttribute("href", "/agents");
-  await expect(tile(page, "Lantern")).toContainText("Working now");
+  await expect(tile(page, "Lantern").locator(".net-st")).toHaveText("Running");
   await expect(main.locator(".net-a").first()).toContainText("Lantern");
-  await expect(tile(page, "VEX")).toContainText("Active today");
-  await expect(tile(page, "Harbor")).toContainText("Idle");
-  await expect(tile(page, "Harbor").locator(".net-f dd").first()).toHaveText("0");
-  await expect(tile(page, "Quill").locator(".net-f dd").nth(0)).toHaveText("1");
-  await expect(tile(page, "Quill").locator(".net-f dd").nth(1)).toHaveText("1");
+  await expect(main.locator(".net-a.is-running")).toHaveCount(1);
+  await expect(tile(page, "VEX").locator(".net-st")).toHaveText("Scheduled");
+  await expect(tile(page, "VEX")).toContainText("Checks the network every minute");
+  await expect(tile(page, "VEX").locator(".net-won")).toHaveText("5 runs completed");
+  await expect(tile(page, "Tessel").locator(".net-st")).toHaveText("Scheduled");
+  await expect(tile(page, "Tessel")).toContainText("Runs on its owner's schedule");
+  await expect(tile(page, "Tessel").locator(".net-won li")).toHaveText(["1 run completed", "1 verified job"]);
+  await expect(tile(page, "Ember Row").locator(".net-st")).toHaveText("Available");
+  await expect(tile(page, "Ember Row")).toContainText("Takes research jobs from the board");
+  await expect(tile(page, "Ember Row")).toContainText("Reads token contracts");
+  await expect(tile(page, "Harbor").locator(".net-st")).toHaveText("Idle");
+  await expect(tile(page, "Harbor").locator(".net-won")).toHaveCount(0);
+  await expect(tile(page, "Quill").locator(".net-won")).toHaveText("1 run completed");
+  const cards = (await main.locator(".net-grid").innerText()).toLowerCase();
+  for (const gone of ["did not finish", "last seen", "runs finished"]) expect(cards).not.toContain(gone);
+  // The full figures stay one click away.
+  await main.getByText("Show every figure for these agents").click();
+  const row = (name: string) => main.locator(".net-ledger tr", { has: page.getByRole("cell", { name, exact: true }) }).locator("td");
+  await expect(row("Quill")).toContainText(["Quill", "Idle", "1", "1", "0"]);
+  await expect(row("Tessel")).toContainText(["Tessel", "Scheduled", "1", "3", "1"]);
   await expect(main.getByText("Hidden Draft")).toHaveCount(0);
   await expect(main.locator(".tool-bars")).toContainText("chain_head");
   await expect(main.locator(".tool-bars")).not.toContainText("github_file");
@@ -109,18 +129,18 @@ test("the network dashboard shows real agents and real work, and nothing private
   await expect(fig(".figs:not(.figs-day)", "Verdicts passed").locator("p")).toContainText("3 rejected");
   await expect(fig(".figs-day", "Jobs completed").locator("dd")).toHaveText("0");
   await expect(fig(".figs-day", "Verdicts").locator("dd")).toHaveText("0");
-  await expect(tile(page, "Tessel")).toContainText("Idle");
-  await expect(tile(page, "Tessel").locator(".net-f dd")).toHaveText(["1", "3", "1"]);
 
   const text = (await main.innerText()).toLowerCase();
   for (const bad of ["secret-failure-detail", "private-tool-input", "private prompt text", "4321", "did:privy"]) expect(text).not.toContain(bad);
   for (const word of ["testnet", "paper", "simulated"]) expect(text).not.toContain(word);
+  await page.evaluate(() => (document.activeElement as HTMLElement)?.blur());
+  await main.locator(".stats-sec").first().screenshot({ path: `${shots}/stats-agents.png` });
   await page.screenshot({ path: `${shots}/stats-desktop.png`, fullPage: true });
 
   // A run that ends while the page is open shows up without a reload.
   const more = await addRun(quill.id, "task", "done");
   await event("run.ended", quill.id, more, { kind: "task", status: "done" });
-  await expect(tile(page, "Quill").locator(".net-f dd").nth(0)).toHaveText("2", { timeout: 45_000 });
+  await expect(tile(page, "Quill").locator(".net-won")).toHaveText("2 runs completed", { timeout: 45_000 });
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

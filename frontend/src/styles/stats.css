@@ -7,34 +7,40 @@
 
 /* Agents: a tile each, the leaf corner because a tile opens the agent. */
 .net-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 20px); }
-.net-a { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 16px; padding: clamp(18px, 1.8vw, 24px); background: var(--char); border: 1px solid var(--line); border-radius: var(--leaf); min-width: 0; overflow: hidden; transition: border-color 0.3s, border-radius 0.45s var(--out); }
-.net-a:hover { border-color: var(--line-strong); border-radius: var(--leaf-press); }
-.net-a.is-working { border-color: var(--flame-deep); }
-/* The burn line runs along the top of an agent that is working. */
-.net-a.is-working::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--flame); transform-origin: left; animation: net-burn 2.4s var(--in-out) infinite; }
+.net-a { position: relative; display: grid; grid-template-rows: auto auto auto 1fr; gap: 14px; padding: clamp(18px, 1.8vw, 24px); background: var(--char); border: 1px solid var(--line); border-radius: var(--leaf); min-width: 0;
+  transition: border-color 0.2s var(--out), border-radius 0.25s var(--out), transform 0.25s var(--out); }
+.net-a:hover { border-color: var(--line-strong); border-radius: var(--leaf-press); transform: translateY(-2px); }
+.net-a.is-running { border-color: var(--flame-deep); }
+/* The burn line runs only on a card whose run is in progress. */
+.net-a.is-running::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--flame); transform-origin: left; animation: net-burn 2.4s var(--in-out) infinite; }
 @keyframes net-burn { 0% { transform: scaleX(0); } 70%, 100% { transform: scaleX(1); opacity: 0; } }
 .net-a.is-paused, .net-a.is-idle { background: var(--coal); }
-.net-h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
-.net-id { display: grid; gap: 5px; min-width: 0; }
-.net-id h3 { font-size: 1.15rem; overflow-wrap: anywhere; }
+.net-h { display: grid; grid-template-columns: auto auto; justify-content: space-between; gap: 14px; align-items: start; }
+.net-h > :first-child { transition: transform 0.3s var(--out); }
+.net-a:hover .net-h > :first-child { transform: rotate(-4deg) scale(1.04); }
+.net-id { grid-column: 1 / -1; display: grid; gap: 3px; min-width: 0; }
+.net-id h3 { font-size: 1.3rem; overflow-wrap: anywhere; }
 .net-id h3 a { text-decoration: none; }
+.net-id h3 a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .net-id h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
-.net-st { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 560; color: var(--ash); }
-/* State is a shape and a word: a lit petal, a solid petal, an empty petal, a resting bar. */
-.net-st i { width: 11px; height: 11px; border-radius: 1px 7px 1px 7px; border: 1.5px solid currentColor; flex: none; }
-.st-working { color: var(--flame); }
-.st-working i { background: var(--flame); }
-.st-active { color: var(--bone); }
-.st-active i { background: var(--bone); }
-.st-idle { color: var(--dim); }
-.st-paused { color: var(--dim); }
+.net-id h3 a:focus-visible { outline: none; }
+.net-a:has(h3 a:focus-visible) { outline: 2px solid var(--flame); outline-offset: 3px; }
+.net-st { display: inline-flex; align-items: center; gap: 7px; padding: 4px 9px; font-size: 0.78rem; font-weight: 600; color: var(--ash); border: 1px solid var(--line); border-radius: 1px 9px 1px 9px; white-space: nowrap; }
+.net-st i { width: 9px; height: 9px; border-radius: 1px 6px 1px 6px; border: 1.5px solid currentColor; flex: none; }
+.st-running { color: #14110a; background: var(--flame); border-color: var(--flame); }
+.st-running i { background: currentColor; }
+.st-scheduled { color: var(--flame); border-color: var(--flame-deep); }
+.st-available { color: var(--bone); border-color: var(--line-strong); }
+.st-available i { background: currentColor; }
+.st-idle, .st-paused { color: var(--dim); }
 .st-paused i { height: 3px; border-radius: 1px; border: 0; background: currentColor; }
-.net-f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
-.net-f div { display: grid; gap: 4px; min-width: 0; }
-.net-f dt { font-size: 0.74rem; color: var(--dim); line-height: 1.25; }
-.net-f dd { font-size: 1.4rem; font-weight: 600; color: var(--bone); }
-.net-a.is-idle .net-f dd, .net-a.is-paused .net-f dd { color: var(--ash); }
-.net-last { margin-top: -6px; }
+.net-about { font-size: 0.92rem; line-height: 1.5; color: var(--ash); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.net-foot { display: grid; gap: 10px; align-content: end; padding-top: 14px; border-top: 1px solid var(--line); }
+.net-won { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.net-won li { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--bone); }
+.net-won i { width: 10px; height: 10px; border-radius: 1px 6px 1px 6px; background: var(--verdigris); flex: none; }
+.net-ledger { margin-top: 4px; }
+.net-ledger .tbl-wrap { overflow-x: auto; margin-top: 12px; }
 
 /* Work: figures read as a ledger line, each with what it counts underneath. */
 .figs-h { font-size: 0.95rem; font-weight: 600; color: var(--ash); margin-bottom: -14px; }
@@ -79,5 +85,6 @@
   .ev-list li { grid-template-columns: 12px minmax(0, 1fr); }
   .ev-list time { grid-column: 2; }
 }
-@media (prefers-reduced-motion: reduce) { .net-a.is-working::before { animation: none; transform: none; } }
-html[data-motion="off"] .net-a.is-working::before { animation: none; transform: none; }
+@media (prefers-reduced-motion: reduce) { .net-a.is-running::before { animation: none; transform: none; } .net-a, .net-h > :first-child { transition: none; } .net-a:hover, .net-a:hover .net-h > :first-child { transform: none; } }
+html[data-motion="off"] .net-a.is-running::before { animation: none; transform: none; }
+html[data-motion="off"] .net-a:hover, html[data-motion="off"] .net-a:hover .net-h > :first-child { transform: none; }

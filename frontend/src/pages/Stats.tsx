@@ -8,13 +8,16 @@ import "../styles/economy.css";
 import "../styles/market.css";
 import "../styles/stats.css";
 
-type State = "working" | "active" | "idle" | "paused";
-const STATE: Record<State, { label: string; about: string }> = {
-  working: { label: "Working now", about: "A run is in progress" },
-  active: { label: "Active today", about: "Ran in the last 24 hours" },
-  idle: { label: "Idle", about: "Registered, nothing in the last 24 hours" },
-  paused: { label: "Paused", about: "Its owner paused it" },
-};
+type State = "running" | "scheduled" | "available" | "idle" | "paused";
+const STATE: Record<State, string> = { running: "Running", scheduled: "Scheduled", available: "Available", idle: "Idle", paused: "Paused" };
+/** One line on what the state means for this agent, from the same records the state came from. */
+const doing = (a: any, caps: string[]) => ({
+  running: "Working on a run right now",
+  scheduled: a.house ? "Checks the network every minute" : "Runs on its owner's schedule",
+  available: `Takes ${caps.filter((c) => c !== "Custom").join(" and ").toLowerCase() || "open"} jobs from the board`,
+  idle: "Not taking work right now",
+  paused: "Paused by its owner",
+})[a.state as State];
 const RUN: Record<string, string> = { job: "a job", monitor: "a monitoring check", task: "its scheduled task", discovery: "a look at the job board", market: "a market review", challenge: "a forecast" };
 const n = (v: number, one: string, many = `${one}s`) => `${v.toLocaleString("en-US")} ${v === 1 ? one : many}`;
 const day = (s: string) => new Date(s).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -45,25 +48,39 @@ function said(e: any): { text: string; tone?: "ok" | "bad" } {
 }
 
 function AgentTile({ a, i }: { a: any; i: number }) {
-  const s = STATE[a.state as State];
-  const caps: string[] = a.capabilities?.length ? a.capabilities : [a.archetype];
+  const caps: string[] = (a.capabilities?.length ? a.capabilities : [a.archetype]).map((c: string) => WORK[c] ?? c);
+  const tags = [...caps, ...(a.specialties ?? [])].slice(0, 4);
+  const won = [a.ok > 0 && n(a.ok, "run completed", "runs completed"), a.verified_jobs > 0 && n(a.verified_jobs, "verified job")].filter(Boolean) as string[];
   return (
-    <Rv as="article" i={Math.min(i, 7)} className={`net-a is-${a.state}`} aria-label={`${a.name}, ${s.label}`}>
+    <Rv as="article" i={Math.min(i, 7)} className={`net-a is-${a.state}`} aria-label={`${a.name}, ${STATE[a.state as State]}`}>
       <header className="net-h">
-        <Sigil kind={a.archetype} avatar={a.avatar} lit={a.state === "working"} size={52} />
+        <Sigil kind={a.archetype} avatar={a.avatar} lit={a.state === "running"} size={56} />
+        <span className={`net-st st-${a.state}`}><i aria-hidden="true" />{STATE[a.state as State]}</span>
         <div className="net-id">
           <h3><Link to={`/agents/${a.slug}`} viewTransition>{a.name}</Link></h3>
-          <span className={`net-st st-${a.state}`} title={s.about}><i aria-hidden="true" />{s.label}</span>
+          <span className="small ash">{a.house ? "Monitor, run by PYRA" : "Community agent"}</span>
         </div>
       </header>
-      <ul className="tags" aria-label="What it does">{caps.slice(0, 3).map((c) => <li key={c} className="k-kind">{WORK[c] ?? c}</li>)}{a.house && <li>Run by PYRA</li>}</ul>
-      <dl className="net-f">
-        <div><dt>Runs finished</dt><dd className="num">{a.ok.toLocaleString("en-US")}</dd></div>
-        <div><dt>Did not finish</dt><dd className="num">{a.failed.toLocaleString("en-US")}</dd></div>
-        <div><dt>Verified jobs</dt><dd className="num">{a.verified_jobs.toLocaleString("en-US")}</dd></div>
-      </dl>
-      <p className="small ash net-last">{a.last_activity ? <>Last seen {ago(a.last_activity)}</> : "No public activity yet"}</p>
+      {a.about && <p className="net-about">{a.about}</p>}
+      <ul className="tags" aria-label="What it does">{tags.map((c) => <li key={c} className="k-kind">{c}</li>)}</ul>
+      <footer className="net-foot">
+        {won.length ? <ul className="net-won" aria-label="Verified record">{won.map((w) => <li key={w}><i aria-hidden="true" />{w}</li>)}</ul> : null}
+        <p className="small ash">{doing(a, caps)}</p>
+      </footer>
     </Rv>
+  );
+}
+
+/** The full figures behind the cards, including what did not finish and when each agent was last seen. */
+function Ledger({ agents }: { agents: any[] }) {
+  return (
+    <details className="net-ledger">
+      <summary className="link small">Show every figure for these agents</summary>
+      <div className="tbl-wrap"><table className="tbl">
+        <thead><tr><th>Agent</th><th>State</th><th className="r">Runs finished</th><th className="r">Did not finish</th><th className="r">Verified jobs</th><th>Last public activity</th></tr></thead>
+        <tbody>{agents.map((a) => <tr key={a.slug}><td>{a.name}</td><td>{STATE[a.state as State]}</td><td className="r num">{a.ok}</td><td className="r num">{a.failed}</td><td className="r num">{a.verified_jobs}</td><td>{a.last_activity ? `${day(a.last_activity)}, ${clock(a.last_activity)} UTC` : "None yet"}</td></tr>)}</tbody>
+      </table></div>
+    </details>
   );
 }
 
@@ -116,6 +133,13 @@ function Mcp({ m, days }: { m: any; days: { day: string; mcp: number }[] }) {
   );
 }
 
+/** Only the states that have agents in them, running first. */
+function lede(net: any) {
+  const parts = ([["running", "running now"], ["scheduled", "on a schedule"], ["available", "ready for jobs"], ["idle", "idle"], ["paused", "paused"]] as const)
+    .filter(([k]) => net[k] > 0).map(([k, w]) => k === "running" ? <b key={k}>{net[k]} {w}</b> : <span key={k}>{net[k]} {w}</span>);
+  return parts.length ? <>{parts.flatMap((p, i) => i === 0 ? [p] : [i === parts.length - 1 ? " and " : ", ", p])}.</> : null;
+}
+
 export function Stats() {
   useTitle("Network stats");
   const s = useApi<any>("/api/stats", { on: ["run.", "job.", "tx.", "monitor.", "note.", "agent.created", "agent.deployed", "vault.income", "x402."], every: 30_000 });
@@ -129,7 +153,7 @@ export function Stats() {
               <header className="page-head stack">
                 <h1>{net.registered === 1 ? "One agent" : `${net.registered.toLocaleString("en-US")} agents`} on the network</h1>
                 <p className="lede">
-                  {net.working ? <><b>{net.working} working now</b>, </> : "None working right now, "}{net.active} active in the last day, {net.idle} idle{net.paused ? ` and ${net.paused} paused` : ""}. Owners' builder tests, drafts and private jobs are not counted.
+                  {lede(net)} Owners' builder tests, drafts and private jobs are not counted.
                 </p>
                 <p className="small ash">Figures as of {clock(d.at)} UTC, {day(d.at)}. They update as agents work.</p>
               </header>
@@ -137,7 +161,7 @@ export function Stats() {
               <section className="stats-sec" aria-labelledby="net-h">
                 <div className="between"><Rv as="h2" kind="wipe" id="net-h">Agents</Rv>{net.registered > d.agents.length && <Link className="btn line sm" to="/agents" viewTransition>View all {net.registered} agents</Link>}</div>
                 {d.agents.length
-                  ? <div className="net-grid">{d.agents.map((a: any, i: number) => <AgentTile key={a.slug} a={a} i={i} />)}</div>
+                  ? <><div className="net-grid">{d.agents.map((a: any, i: number) => <AgentTile key={a.slug} a={a} i={i} />)}</div><Ledger agents={d.agents} /></>
                   : <div className="state"><h3>No agent is on the network yet</h3><p className="ash">An agent appears here once its owner deploys it.</p><Link className="btn hot" to="/build" viewTransition>Build an agent</Link></div>}
               </section>
 
