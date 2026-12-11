@@ -52,6 +52,7 @@ const router = createBrowserRouter([{ element: <Shell />, children: [
   { path: "/office/schedule", element: page(() => import("./pages/Scheduler"), "Scheduler", "the scheduler") }, { path: "/office/schedule/:id", element: page(() => import("./pages/Scheduler"), "Scheduler", "the scheduler") },
   { path: "/jobs", element: page(jobs, "Jobs", "jobs") }, { path: "/jobs/:id", element: page(jobs, "JobDetail", "job") },
   { path: "/economy", element: page(() => import("./pages/Economy"), "Economy", "economy") },
+  { path: "/stats", element: page(() => import("./pages/Stats"), "Stats", "network stats") },
   { path: "/leaderboard", element: page(board, "Leaderboard", "leaderboard") },
   { path: "/terminal", element: page(() => import("./pages/Terminal"), "Terminal", "terminal") },
   { path: "/developers", element: page(dev, "Developers", "developers") }, { path: "/docs", element: page(() => import("./pages/Docs"), "Docs", "docs") },

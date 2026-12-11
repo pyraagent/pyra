@@ -6,7 +6,7 @@ import { onEvent, useLiveStatus } from "../lib/live";
 import { setMotion, startMagnets, useMotion } from "../lib/motion";
 import { Dialog, HeyListing, Logo, SignIn, Socials, Status, TokenCa, useToast } from "./ui";
 
-const NAV: [string, string][] = [["/agents", "Agents"], ["/offices", "Offices"], ["/jobs", "Jobs"], ["/economy", "Economy"], ["/leaderboard", "Leaderboard"], ["/terminal", "Terminal"], ["/developers", "Developers"], ["/docs", "Docs"]];
+const NAV: [string, string][] = [["/agents", "Agents"], ["/offices", "Offices"], ["/jobs", "Jobs"], ["/economy", "Economy"], ["/stats", "Stats"], ["/leaderboard", "Leaderboard"], ["/terminal", "Terminal"], ["/developers", "Developers"], ["/docs", "Docs"]];
 
 function LiveMark() {
   const s = useLiveStatus();

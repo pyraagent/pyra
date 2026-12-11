@@ -1,0 +1,83 @@
+/* The public network dashboard. Agents first, then work, the tool hub and what just happened. */
+.stats .page-head { gap: 14px clamp(24px, 6vw, 110px); }
+.stats .page-head h1 { line-height: 1.04; text-wrap: balance; }
+.stats .page-head .lede b { color: var(--flame); font-weight: 640; }
+.stats-sec { padding-top: clamp(56px, 8vw, 120px); display: grid; gap: clamp(20px, 2.6vw, 34px); }
+.stats .vh, .stats .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Agents: a tile each, the leaf corner because a tile opens the agent. */
+.net-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(12px, 1.4vw, 20px); }
+.net-a { position: relative; display: grid; grid-template-rows: auto auto 1fr auto; gap: 16px; padding: clamp(18px, 1.8vw, 24px); background: var(--char); border: 1px solid var(--line); border-radius: var(--leaf); min-width: 0; overflow: hidden; transition: border-color 0.3s, border-radius 0.45s var(--out); }
+.net-a:hover { border-color: var(--line-strong); border-radius: var(--leaf-press); }
+.net-a.is-working { border-color: var(--flame-deep); }
+/* The burn line runs along the top of an agent that is working. */
+.net-a.is-working::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: var(--flame); transform-origin: left; animation: net-burn 2.4s var(--in-out) infinite; }
+@keyframes net-burn { 0% { transform: scaleX(0); } 70%, 100% { transform: scaleX(1); opacity: 0; } }
+.net-a.is-paused, .net-a.is-idle { background: var(--coal); }
+.net-h { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.net-id { display: grid; gap: 5px; min-width: 0; }
+.net-id h3 { font-size: 1.15rem; overflow-wrap: anywhere; }
+.net-id h3 a { text-decoration: none; }
+.net-id h3 a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.net-st { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 560; color: var(--ash); }
+/* State is a shape and a word: a lit petal, a solid petal, an empty petal, a resting bar. */
+.net-st i { width: 11px; height: 11px; border-radius: 1px 7px 1px 7px; border: 1.5px solid currentColor; flex: none; }
+.st-working { color: var(--flame); }
+.st-working i { background: var(--flame); }
+.st-active { color: var(--bone); }
+.st-active i { background: var(--bone); }
+.st-idle { color: var(--dim); }
+.st-paused { color: var(--dim); }
+.st-paused i { height: 3px; border-radius: 1px; border: 0; background: currentColor; }
+.net-f { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.net-f div { display: grid; gap: 4px; min-width: 0; }
+.net-f dt { font-size: 0.74rem; color: var(--dim); line-height: 1.25; }
+.net-f dd { font-size: 1.4rem; font-weight: 600; color: var(--bone); }
+.net-a.is-idle .net-f dd, .net-a.is-paused .net-f dd { color: var(--ash); }
+.net-last { margin-top: -6px; }
+
+/* Work: figures read as a ledger line, each with what it counts underneath. */
+.figs-h { font-size: 0.95rem; font-weight: 600; color: var(--ash); margin-bottom: -14px; }
+.figs { display: grid; grid-template-columns: repeat(var(--n, 5), minmax(0, 1fr)); border-top: 1px solid var(--line); }
+.figs > div { display: grid; align-content: start; gap: 6px; padding: 18px 18px 4px; min-width: 0; border-left: 1px solid var(--line); }
+.figs > div:first-child { padding-left: 0; border-left: 0; }
+.figs dt { font-size: 0.86rem; color: var(--ash); }
+.figs dd { font-size: clamp(2rem, 3.6vw, 3.1rem); font-weight: 620; line-height: 1; letter-spacing: -0.02em; color: var(--bone); }
+.figs-day dd { font-size: clamp(1.5rem, 2.4vw, 2.1rem); color: var(--ash); }
+.figs p { font-size: 0.82rem; color: var(--dim); line-height: 1.4; overflow-wrap: anywhere; }
+.sw-ok, .sw-bad { display: inline-block; }
+.lg i.sw-ok { background: var(--verdigris); }
+.lg i.sw-bad { background: none; border: 2px solid var(--ember); }
+
+/* Tool hub */
+.mcp { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: clamp(24px, 5vw, 80px); align-items: start; }
+.figs-line { font-size: clamp(1.2rem, 2.2vw, 1.75rem); line-height: 1.35; font-weight: 500; color: var(--ash); max-width: 32em; }
+.figs-line b { color: var(--bone); font-weight: 640; white-space: nowrap; }
+.spark { display: flex; align-items: flex-end; gap: 3px; height: 54px; padding-top: 6px; border-bottom: 1px solid var(--line-strong); }
+.spark i { flex: 1; height: calc(var(--v, 0) * 100%); min-height: 1px; background: var(--ash); border-radius: 2px 2px 0 0; }
+.tool-bars { display: grid; gap: 4px; }
+.tool-bars li { display: grid; grid-template-columns: minmax(0, 10em) minmax(0, 1fr) 4ch; gap: 14px; align-items: center; min-height: 40px; border-bottom: 1px solid var(--line); }
+.tool-bars .mono { overflow-wrap: anywhere; }
+.tb { height: 8px; background: var(--soot); border-radius: 1px; overflow: hidden; }
+.tb i { display: block; height: 100%; width: calc(var(--v, 0) * 100%); background: var(--bone); border-radius: 0 3px 3px 0; }
+.tool-bars .num { text-align: right; }
+
+/* Latest */
+.ev-list { display: grid; }
+.ev-list li { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 13px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.ev-list li a { font-weight: 600; }
+.ev-mark { width: 9px; height: 9px; border-radius: 1px 6px 1px 6px; border: 1.5px solid var(--line-strong); align-self: center; }
+.ev-list li.t-ok .ev-mark { background: var(--verdigris); border-color: var(--verdigris); }
+.ev-list li.t-bad .ev-mark { border-color: var(--ember); }
+.ev-list time { white-space: nowrap; }
+
+@media (max-width: 1180px) { .net-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .figs { grid-template-columns: repeat(3, minmax(0, 1fr)); } .figs > div:nth-child(3n+1) { padding-left: 0; border-left: 0; } .figs-day { grid-template-columns: repeat(4, minmax(0, 1fr)); } .figs-day > div:nth-child(n+2) { padding-left: 18px; border-left: 1px solid var(--line); } }
+@media (max-width: 760px) {
+  .net-grid, .mcp { grid-template-columns: minmax(0, 1fr); }
+  .figs, .figs-day { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .figs > div:nth-child(n), .figs-day > div:nth-child(n) { padding-left: 0; border-left: 0; padding-right: 12px; }
+  .ev-list li { grid-template-columns: 12px minmax(0, 1fr); }
+  .ev-list time { grid-column: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .net-a.is-working::before { animation: none; transform: none; } }
+html[data-motion="off"] .net-a.is-working::before { animation: none; transform: none; }
